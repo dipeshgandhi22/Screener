@@ -1,0 +1,46 @@
+# Python & Virtual Environments
+.venv/
+venv/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Build & Dist Artifacts
+build/
+dist/
+*.app/
+*.zip
+*.spec
+*.sublime-project
+*.sublime-workspace
+
+# Local IDEs
+.vscode/
+.idea/
+
+# Backups & Logs
+*.bak
+*.log
+
+# Databases & Runtime Caches
+*.db
+*.db-shm
+*.db-wal
+data/
+restore_points/
+*_cache.json
+closing_breadth_*.json
+index_cache_*.json
+results_feed.json
+constituents_valuation.json
+
+# Personal Watchlists & Portfolios
+portfolios.json
+watchlists.json
+

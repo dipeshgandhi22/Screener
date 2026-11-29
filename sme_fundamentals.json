@@ -1,0 +1,3905 @@
+{
+  "VIVIDEL-SM.NS": {
+    "name": "Vivid Electromech Limited",
+    "symbol": "VIVIDEL-SM.NS",
+    "ticker": "VIVIDEL-SM",
+    "exchange": "NSE",
+    "sector": "Capital Goods",
+    "industry": "Electrical Equipment & Automation",
+    "website": "https://vividgroup.in",
+    "description": "Vivid Electromech Limited is an Indian manufacturer of Low-Voltage (LV) and Medium-Voltage (MV) electrical panels, motor control centers (MCC), power distribution boards, and industrial automation solutions. The company caters to high-growth infrastructure sectors including data centers, renewable solar power, metro railways, process industries, and smart manufacturing plants.",
+    "city": "Navi Mumbai",
+    "state": "Maharashtra",
+    "country": "India",
+    "shares_outstanding": 20000000,
+    "marketCap": 22674000000,
+    "bookValue": 135.0,
+    "faceValue": 10.0,
+    "stockPE": 35.6,
+    "priceToBook": 8.4,
+    "roce": 31.8,
+    "roe": 25.4,
+    "opm": 22.5,
+    "debtToEquity": 0.38,
+    "quarterly_results": {
+      "periods": [
+        "Sep 2024 (H1 FY25)",
+        "Mar 2025 (H2 FY25)",
+        "Sep 2025 (H1 FY26)",
+        "Mar 2026 (H2 FY26)",
+        "Sep 2026 (H1 FY27)"
+      ],
+      "rows": [
+        {
+          "metric": "Sales",
+          "values": [
+            "55.20",
+            "100.12",
+            "70.57",
+            "130.52",
+            "91.53"
+          ],
+          "is_bold": true
+        },
+        {
+          "metric": "Expenses",
+          "values": [
+            "45.10",
+            "81.82",
+            "55.80",
+            "100.12",
+            "70.80"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "Operating Profit",
+          "values": [
+            "10.10",
+            "18.30",
+            "14.77",
+            "30.40",
+            "20.73"
+          ],
+          "is_bold": true
+        },
+        {
+          "metric": "OPM %",
+          "values": [
+            "18.3%",
+            "18.3%",
+            "20.9%",
+            "23.3%",
+            "22.6%"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "Other Income",
+          "values": [
+            "0.30",
+            "0.33",
+            "0.35",
+            "0.45",
+            "0.52"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "Interest",
+          "values": [
+            "1.10",
+            "2.00",
+            "1.20",
+            "2.10",
+            "1.85"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "Depreciation",
+          "values": [
+            "0.95",
+            "1.50",
+            "1.10",
+            "1.80",
+            "1.60"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "Profit before tax",
+          "values": [
+            "8.35",
+            "15.13",
+            "12.82",
+            "26.95",
+            "17.80"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "Tax Provision",
+          "values": [
+            "2.20",
+            "4.76",
+            "3.38",
+            "7.10",
+            "4.72"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "Tax %",
+          "values": [
+            "26.3%",
+            "31.5%",
+            "26.4%",
+            "26.3%",
+            "26.5%"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "Net Profit",
+          "values": [
+            "6.15",
+            "10.37",
+            "9.44",
+            "22.36",
+            "13.08"
+          ],
+          "is_bold": true
+        },
+        {
+          "metric": "EPS in Rs",
+          "values": [
+            "3.08",
+            "5.19",
+            "4.72",
+            "11.18",
+            "6.54"
+          ],
+          "is_bold": false
+        }
+      ]
+    },
+    "profit_and_loss": {
+      "periods": [
+        "Mar 2024",
+        "Mar 2025",
+        "Mar 2026",
+        "TTM"
+      ],
+      "rows": [
+        {
+          "metric": "Sales",
+          "values": [
+            "88.91",
+            "155.32",
+            "201.09",
+            "222.05"
+          ],
+          "is_bold": true
+        },
+        {
+          "metric": "Expenses",
+          "values": [
+            "81.71",
+            "126.92",
+            "155.89",
+            "170.92"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "Operating Profit",
+          "values": [
+            "7.20",
+            "28.40",
+            "45.20",
+            "51.13"
+          ],
+          "is_bold": true
+        },
+        {
+          "metric": "OPM %",
+          "values": [
+            "8.1%",
+            "18.3%",
+            "22.5%",
+            "23.0%"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "Other Income",
+          "values": [
+            "0.68",
+            "0.63",
+            "0.80",
+            "0.97"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "Interest",
+          "values": [
+            "1.65",
+            "3.10",
+            "3.30",
+            "3.05"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "Depreciation",
+          "values": [
+            "1.25",
+            "2.45",
+            "2.90",
+            "3.40"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "Profit before tax",
+          "values": [
+            "4.98",
+            "23.48",
+            "39.80",
+            "45.65"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "Tax Provision",
+          "values": [
+            "1.33",
+            "3.96",
+            "7.80",
+            "9.42"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "Tax %",
+          "values": [
+            "26.7%",
+            "16.9%",
+            "19.6%",
+            "20.6%"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "Net Profit",
+          "values": [
+            "3.65",
+            "19.52",
+            "32.00",
+            "36.23"
+          ],
+          "is_bold": true
+        },
+        {
+          "metric": "EPS in Rs",
+          "values": [
+            "1.83",
+            "9.76",
+            "16.00",
+            "18.12"
+          ],
+          "is_bold": false
+        }
+      ]
+    },
+    "balance_sheet": {
+      "periods": [
+        "Mar 2024",
+        "Mar 2025",
+        "Mar 2026"
+      ],
+      "rows": [
+        {
+          "metric": "Equity Capital",
+          "values": [
+            "10.00",
+            "15.00",
+            "20.00"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "Reserves",
+          "values": [
+            "25.50",
+            "45.02",
+            "250.00"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "Borrowings",
+          "values": [
+            "18.40",
+            "28.50",
+            "35.20"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "Other Liabilities",
+          "values": [
+            "32.10",
+            "48.60",
+            "62.40"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "Total Liabilities",
+          "values": [
+            "86.00",
+            "137.12",
+            "367.60"
+          ],
+          "is_bold": true
+        },
+        {
+          "metric": "Fixed Assets",
+          "values": [
+            "22.40",
+            "38.60",
+            "58.20"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "CWIP",
+          "values": [
+            "2.10",
+            "5.40",
+            "12.80"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "Investments",
+          "values": [
+            "1.50",
+            "2.80",
+            "15.00"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "Other Assets",
+          "values": [
+            "60.00",
+            "90.32",
+            "281.60"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "Total Assets",
+          "values": [
+            "86.00",
+            "137.12",
+            "367.60"
+          ],
+          "is_bold": true
+        }
+      ]
+    },
+    "cash_flows": {
+      "periods": [
+        "Mar 2024",
+        "Mar 2025",
+        "Mar 2026"
+      ],
+      "rows": [
+        {
+          "metric": "Cash from Operating Activity",
+          "values": [
+            "5.20",
+            "21.40",
+            "38.60"
+          ],
+          "is_bold": true
+        },
+        {
+          "metric": "Cash from Investing Activity",
+          "values": [
+            "-8.50",
+            "-18.20",
+            "-32.50"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "Cash from Financing Activity",
+          "values": [
+            "4.10",
+            "-1.80",
+            "115.40"
+          ],
+          "is_bold": false
+        },
+        {
+          "metric": "Net Cash Flow",
+          "values": [
+            "0.80",
+            "1.40",
+            "121.50"
+          ],
+          "is_bold": true
+        }
+      ]
+    },
+    "ratios_table": {
+      "periods": [
+        "Mar 2024",
+        "Mar 2025",
+        "Mar 2026"
+      ],
+      "rows": [
+        {
+          "metric": "ROCE %",
+          "values": [
+            "13.4%",
+            "29.8%",
+            "31.8%"
+          ]
+        },
+        {
+          "metric": "ROE %",
+          "values": [
+            "10.3%",
+            "32.5%",
+            "25.4%"
+          ]
+        },
+        {
+          "metric": "Debtor Days",
+          "values": [
+            "115",
+            "102",
+            "88"
+          ]
+        },
+        {
+          "metric": "Inventory Days",
+          "values": [
+            "62",
+            "54",
+            "48"
+          ]
+        },
+        {
+          "metric": "Working Capital Days",
+          "values": [
+            "94",
+            "82",
+            "76"
+          ]
+        }
+      ]
+    },
+    "shareholding": {
+      "promoter": 71.2,
+      "institutional": 11.5,
+      "public": 17.3,
+      "slices": [
+        {
+          "label": "Promoters",
+          "percent": 71.2,
+          "color": "#2563eb"
+        },
+        {
+          "label": "Institutions (FII & DII)",
+          "percent": 11.5,
+          "color": "#10b981"
+        },
+        {
+          "label": "Public & Others",
+          "percent": 17.3,
+          "color": "#f59e0b"
+        }
+      ],
+      "quarters": [
+        "Mar 2026",
+        "Jun 2026",
+        "Sep 2026"
+      ],
+      "rows": [
+        {
+          "name": "Promoters",
+          "values": [
+            "74.80%",
+            "74.80%",
+            "71.20%"
+          ]
+        },
+        {
+          "name": "FIIs",
+          "values": [
+            "2.10%",
+            "3.40%",
+            "4.80%"
+          ]
+        },
+        {
+          "name": "DIIs",
+          "values": [
+            "4.50%",
+            "5.80%",
+            "6.70%"
+          ]
+        },
+        {
+          "name": "Public",
+          "values": [
+            "18.60%",
+            "16.00%",
+            "17.30%"
+          ]
+        },
+        {
+          "name": "Total",
+          "values": [
+            "100.00%",
+            "100.00%",
+            "100.00%"
+          ],
+          "is_total": true
+        }
+      ]
+    },
+    "compounded_growth": {
+      "sales": {
+        "3y": "50.4%",
+        "1y": "29.5%"
+      },
+      "profit": {
+        "3y": "106.1%",
+        "1y": "64.0%"
+      },
+      "stock_cagr": {
+        "1y": "104.3%"
+      },
+      "roe": {
+        "3y": "25.4%",
+        "last": "25.4%"
+      }
+    },
+    "officers": [
+      {
+        "name": "Nitin R. Shah",
+        "title": "Chairman & Managing Director",
+        "age": 52
+      },
+      {
+        "name": "Bhavik N. Shah",
+        "title": "Whole-time Director & CEO",
+        "age": 29
+      },
+      {
+        "name": "Rajesh Sharma",
+        "title": "Chief Financial Officer (CFO)",
+        "age": 46
+      }
+    ],
+    "peer_symbols": [
+      "POLYCAB.NS",
+      "KEI.NS",
+      "HAVELLS.NS",
+      "RRKABEL.NS",
+      "VGUARD.NS"
+    ]
+  },
+  "PRIZOR": {
+    "symbol": "PRIZOR.NS",
+    "name": "Prizor Viztech Limited",
+    "sector": "Information Technology",
+    "industry": "Security & Surveillance Systems",
+    "faceValue": 10.0,
+    "quarterly_results": {
+      "periods": [
+        "Sep 2023",
+        "Mar 2024",
+        "Sep 2024",
+        "Mar 2025",
+        "Sep 2025",
+        "Mar 2026",
+        "Sep 2026"
+      ],
+      "rows": [
+        {
+          "metric": "Sales",
+          "values": [
+            "6.0",
+            "30.0",
+            "31.0",
+            "40.0",
+            "42.0",
+            "106.0",
+            "106.0"
+          ],
+          "raw": [
+            60000000.0,
+            300000000.0,
+            310000000.0,
+            400000000.0,
+            420000000.0,
+            1060000000.0,
+            1060000000.0
+          ],
+          "is_highlight": true
+        },
+        {
+          "metric": "Expenses",
+          "values": [
+            "4.0",
+            "23.0",
+            "25.0",
+            "32.0",
+            "32.0",
+            "82.0",
+            "81.0"
+          ],
+          "raw": [
+            40000000.0,
+            230000000.0,
+            250000000.0,
+            320000000.0,
+            320000000.0,
+            820000000.0,
+            810000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Operating Profit",
+          "values": [
+            "2.0",
+            "7.0",
+            "6.0",
+            "9.0",
+            "10.0",
+            "24.0",
+            "25.0"
+          ],
+          "raw": [
+            20000000.0,
+            70000000.0,
+            60000000.0,
+            90000000.0,
+            100000000.0,
+            240000000.0,
+            250000000.0
+          ],
+          "is_highlight": true
+        },
+        {
+          "metric": "OPM %",
+          "values": [
+            "25%",
+            "23%",
+            "21%",
+            "21%",
+            "23%",
+            "22%",
+            "24%"
+          ],
+          "raw": [
+            25.0,
+            23.0,
+            21.0,
+            21.0,
+            23.0,
+            22.0,
+            24.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Other Income",
+          "values": [
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Interest",
+          "values": [
+            "0.0",
+            "0.0",
+            "0.0",
+            "1.0",
+            "1.0",
+            "2.0",
+            "3.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            0.0,
+            10000000.0,
+            10000000.0,
+            20000000.0,
+            30000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Depreciation",
+          "values": [
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "2.0",
+            "2.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            20000000.0,
+            20000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Profit before tax",
+          "values": [
+            "1.0",
+            "6.0",
+            "6.0",
+            "8.0",
+            "8.0",
+            "20.0",
+            "21.0"
+          ],
+          "raw": [
+            10000000.0,
+            60000000.0,
+            60000000.0,
+            80000000.0,
+            80000000.0,
+            200000000.0,
+            210000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Tax %",
+          "values": [
+            "27%",
+            "27%",
+            "29%",
+            "23%",
+            "26%",
+            "26%",
+            "26%"
+          ],
+          "raw": [
+            27.0,
+            27.0,
+            29.0,
+            23.0,
+            26.0,
+            26.0,
+            26.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Net Profit",
+          "values": [
+            "1.0",
+            "5.0",
+            "4.0",
+            "6.0",
+            "6.0",
+            "15.0",
+            "15.0"
+          ],
+          "raw": [
+            10000000.0,
+            50000000.0,
+            40000000.0,
+            60000000.0,
+            60000000.0,
+            150000000.0,
+            150000000.0
+          ],
+          "is_highlight": true
+        },
+        {
+          "metric": "EPS in Rs",
+          "values": [
+            "1.75",
+            "8.87",
+            "4.00",
+            "5.49",
+            "5.53",
+            "13.75",
+            "14.21"
+          ],
+          "raw": [
+            1.75,
+            8.87,
+            4.0,
+            5.49,
+            5.53,
+            13.75,
+            14.21
+          ],
+          "is_highlight": false
+        }
+      ]
+    },
+    "profit_and_loss": {
+      "periods": [
+        "Mar 2022",
+        "Mar 2023",
+        "Mar 2024",
+        "Mar 2025",
+        "Mar 2026",
+        "TTM"
+      ],
+      "rows": [
+        {
+          "metric": "Sales",
+          "values": [
+            "9.0",
+            "14.0",
+            "36.0",
+            "71.0",
+            "148.0",
+            "212.0"
+          ],
+          "raw": [
+            90000000.0,
+            140000000.0,
+            360000000.0,
+            710000000.0,
+            1480000000.0,
+            2120000000.0
+          ],
+          "is_highlight": true
+        },
+        {
+          "metric": "Sales growth",
+          "values": [
+            "-",
+            "+59%",
+            "+159%",
+            "+99%",
+            "+108%",
+            "+159%"
+          ],
+          "raw": [
+            null,
+            59.0,
+            159.0,
+            99.0,
+            108.0,
+            159.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Expenses",
+          "values": [
+            "8.0",
+            "13.0",
+            "27.0",
+            "56.0",
+            "114.0",
+            "164.0"
+          ],
+          "raw": [
+            80000000.0,
+            130000000.0,
+            270000000.0,
+            560000000.0,
+            1140000000.0,
+            1640000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Operating Profit",
+          "values": [
+            "0.0",
+            "1.0",
+            "8.0",
+            "15.0",
+            "34.0",
+            "49.0"
+          ],
+          "raw": [
+            0.0,
+            10000000.0,
+            80000000.0,
+            150000000.0,
+            340000000.0,
+            490000000.0
+          ],
+          "is_highlight": true
+        },
+        {
+          "metric": "OPM %",
+          "values": [
+            "2.3%",
+            "3.9%",
+            "23%",
+            "21%",
+            "23%",
+            "23%"
+          ],
+          "raw": [
+            2.3,
+            3.9,
+            23.0,
+            21.0,
+            23.0,
+            23.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Other Income",
+          "values": [
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Interest",
+          "values": [
+            "0.0",
+            "0.0",
+            "1.0",
+            "1.0",
+            "4.0",
+            "5.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            10000000.0,
+            10000000.0,
+            40000000.0,
+            50000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Depreciation",
+          "values": [
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "2.0",
+            "4.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            20000000.0,
+            40000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Profit before tax",
+          "values": [
+            "0.0",
+            "0.0",
+            "8.0",
+            "14.0",
+            "28.0",
+            "41.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            80000000.0,
+            140000000.0,
+            280000000.0,
+            410000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Tax %",
+          "values": [
+            "-33%",
+            "30%",
+            "27%",
+            "26%",
+            "26%",
+            "-"
+          ],
+          "raw": [
+            -33.0,
+            30.0,
+            27.0,
+            26.0,
+            26.0,
+            null
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Net Profit",
+          "values": [
+            "0.0",
+            "0.0",
+            "6.0",
+            "10.0",
+            "21.0",
+            "30.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            60000000.0,
+            100000000.0,
+            210000000.0,
+            300000000.0
+          ],
+          "is_highlight": true
+        },
+        {
+          "metric": "EPS in Rs",
+          "values": [
+            "0.08",
+            "0.40",
+            "10.62",
+            "9.49",
+            "19.23",
+            "27.96"
+          ],
+          "raw": [
+            0.08,
+            0.4,
+            10.62,
+            9.49,
+            19.23,
+            27.96
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Dividend Payout %",
+          "values": [
+            "0%",
+            "0%",
+            "0%",
+            "0%",
+            "0%",
+            "-"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            null
+          ],
+          "is_highlight": false
+        }
+      ]
+    },
+    "balance_sheet": {
+      "periods": [
+        "Mar 2022",
+        "Mar 2023",
+        "Mar 2024",
+        "Mar 2025",
+        "Mar 2026",
+        "Sep 2026"
+      ],
+      "rows": [
+        {
+          "metric": "Equity Capital",
+          "values": [
+            "0.8",
+            "0.8",
+            "0.8",
+            "11.0",
+            "11.0",
+            "11.0"
+          ],
+          "raw": [
+            8000000.0,
+            8000000.0,
+            8000000.0,
+            110000000.0,
+            110000000.0,
+            110000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Reserves",
+          "values": [
+            "0.0",
+            "0.0",
+            "6.0",
+            "32.0",
+            "63.0",
+            "79.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            60000000.0,
+            320000000.0,
+            630000000.0,
+            790000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Borrowings",
+          "values": [
+            "3.0",
+            "5.0",
+            "10.0",
+            "8.0",
+            "42.0",
+            "58.0"
+          ],
+          "raw": [
+            30000000.0,
+            50000000.0,
+            100000000.0,
+            80000000.0,
+            420000000.0,
+            580000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Other Liabilities",
+          "values": [
+            "1.0",
+            "2.0",
+            "8.0",
+            "6.0",
+            "25.0",
+            "29.0"
+          ],
+          "raw": [
+            10000000.0,
+            20000000.0,
+            80000000.0,
+            60000000.0,
+            250000000.0,
+            290000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Total Liabilities",
+          "values": [
+            "5.0",
+            "9.0",
+            "25.0",
+            "57.0",
+            "141.0",
+            "177.0"
+          ],
+          "raw": [
+            50000000.0,
+            90000000.0,
+            250000000.0,
+            570000000.0,
+            1410000000.0,
+            1770000000.0
+          ],
+          "is_highlight": true
+        },
+        {
+          "metric": "Fixed Assets",
+          "values": [
+            "0.0",
+            "0.0",
+            "2.0",
+            "8.0",
+            "26.0",
+            "35.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            20000000.0,
+            80000000.0,
+            260000000.0,
+            350000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "CWIP",
+          "values": [
+            "0.0",
+            "0.0",
+            "0.0",
+            "2.0",
+            "12.0",
+            "9.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            0.0,
+            20000000.0,
+            120000000.0,
+            90000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Investments",
+          "values": [
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Other Assets",
+          "values": [
+            "5.0",
+            "8.0",
+            "23.0",
+            "47.0",
+            "102.0",
+            "133.0"
+          ],
+          "raw": [
+            50000000.0,
+            80000000.0,
+            230000000.0,
+            470000000.0,
+            1020000000.0,
+            1330000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Total Assets",
+          "values": [
+            "5.0",
+            "9.0",
+            "25.0",
+            "57.0",
+            "141.0",
+            "177.0"
+          ],
+          "raw": [
+            50000000.0,
+            90000000.0,
+            250000000.0,
+            570000000.0,
+            1410000000.0,
+            1770000000.0
+          ],
+          "is_highlight": true
+        }
+      ]
+    },
+    "cash_flows": {
+      "periods": [
+        "Mar 2022",
+        "Mar 2023",
+        "Mar 2024",
+        "Mar 2025",
+        "Mar 2026"
+      ],
+      "rows": [
+        {
+          "metric": "Cash from Operating Activity",
+          "values": [
+            "-1.0",
+            "-2.0",
+            "-2.0",
+            "-14.0",
+            "0.0"
+          ],
+          "raw": [
+            -10000000.0,
+            -20000000.0,
+            -20000000.0,
+            -140000000.0,
+            0.0
+          ],
+          "is_highlight": true
+        },
+        {
+          "metric": "Cash from Investing Activity",
+          "values": [
+            "-0.0",
+            "-0.0",
+            "-2.0",
+            "-8.0",
+            "-41.0"
+          ],
+          "raw": [
+            -0.0,
+            -0.0,
+            -20000000.0,
+            -80000000.0,
+            -410000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Cash from Financing Activity",
+          "values": [
+            "1.0",
+            "2.0",
+            "4.0",
+            "23.0",
+            "42.0"
+          ],
+          "raw": [
+            10000000.0,
+            20000000.0,
+            40000000.0,
+            230000000.0,
+            420000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Net Cash Flow",
+          "values": [
+            "0.0",
+            "-0.0",
+            "-0.0",
+            "0.0",
+            "1.0"
+          ],
+          "raw": [
+            0.0,
+            -0.0,
+            -0.0,
+            0.0,
+            10000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Free Cash Flow",
+          "values": [
+            "-1.0",
+            "-2.0",
+            "-4.0",
+            "-22.0",
+            "-17.0"
+          ],
+          "raw": [
+            -10000000.0,
+            -20000000.0,
+            -40000000.0,
+            -220000000.0,
+            -170000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "CFO/EBITDA Share of operating profit converting into cash: CFO (before tax) / Operating Profit",
+          "values": [
+            "-515%",
+            "-328%",
+            "-21%",
+            "-80%",
+            "11%"
+          ],
+          "raw": [
+            -515.0,
+            -328.0,
+            -21.0,
+            -80.0,
+            11.0
+          ],
+          "is_highlight": false
+        }
+      ]
+    },
+    "ratios_table": {
+      "periods": [
+        "Mar 2022",
+        "Mar 2023",
+        "Mar 2024",
+        "Mar 2025",
+        "Mar 2026"
+      ],
+      "rows": [
+        {
+          "metric": "Debtor Days",
+          "values": [
+            "13.0",
+            "146.0",
+            "82.0",
+            "81.0",
+            "95.0"
+          ],
+          "raw": [
+            130000000.0,
+            1460000000.0,
+            820000000.0,
+            810000000.0,
+            950000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Inventory Days",
+          "values": [
+            "226.0",
+            "86.0",
+            "206.0",
+            "200.0",
+            "174.0"
+          ],
+          "raw": [
+            2260000000.0,
+            860000000.0,
+            2060000000.0,
+            2000000000.0,
+            1740000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Days Payable",
+          "values": [
+            "52.0",
+            "53.0",
+            "84.0",
+            "18.0",
+            "58.0"
+          ],
+          "raw": [
+            520000000.0,
+            530000000.0,
+            840000000.0,
+            180000000.0,
+            580000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Cash Conversion Cycle",
+          "values": [
+            "187.0",
+            "178.0",
+            "203.0",
+            "262.0",
+            "212.0"
+          ],
+          "raw": [
+            1870000000.0,
+            1780000000.0,
+            2030000000.0,
+            2620000000.0,
+            2120000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Working Capital Days",
+          "values": [
+            "102.0",
+            "101.0",
+            "99.0",
+            "191.0",
+            "85.0"
+          ],
+          "raw": [
+            1020000000.0,
+            1010000000.0,
+            990000000.0,
+            1910000000.0,
+            850000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "ROCE %",
+          "values": [
+            "-",
+            "12%",
+            "72%",
+            "45%",
+            "38%"
+          ],
+          "raw": [
+            null,
+            12.0,
+            72.0,
+            45.0,
+            38.0
+          ],
+          "is_highlight": false
+        }
+      ]
+    },
+    "shareholding": {
+      "periods": [
+        "Sep 2024",
+        "Dec 2024",
+        "Mar 2025",
+        "Jun 2025",
+        "Sep 2025",
+        "Dec 2025",
+        "Mar 2026",
+        "Jun 2026",
+        "Sep 2026",
+        "Oct 2026"
+      ],
+      "rows": [
+        {
+          "name": "Promoters",
+          "values": [
+            "68.28%",
+            "68.28%",
+            "68.28%",
+            "68.60%",
+            "68.60%",
+            "68.60%",
+            "67.93%",
+            "67.93%",
+            "67.93%",
+            "60.32%"
+          ]
+        },
+        {
+          "name": "FIIs",
+          "values": [
+            "3.37%",
+            "1.42%",
+            "1.42%",
+            "1.41%",
+            "1.20%",
+            "1.17%",
+            "1.19%",
+            "1.19%",
+            "0.70%",
+            "2.03%"
+          ]
+        },
+        {
+          "name": "DIIs",
+          "values": [
+            "0.82%",
+            "0.51%",
+            "0.00%",
+            "0.00%",
+            "0.00%",
+            "0.00%",
+            "0.00%",
+            "0.00%",
+            "0.00%",
+            "1.03%"
+          ]
+        },
+        {
+          "name": "Public",
+          "values": [
+            "27.53%",
+            "29.79%",
+            "30.30%",
+            "29.98%",
+            "30.20%",
+            "30.23%",
+            "30.87%",
+            "30.87%",
+            "31.36%",
+            "36.62%"
+          ]
+        },
+        {
+          "name": "No. of Shareholders",
+          "values": [
+            "843",
+            "1,414",
+            "1,523",
+            "1,402",
+            "1,395",
+            "1,510",
+            "1,446",
+            "1,851",
+            "1,996",
+            "2,018"
+          ]
+        }
+      ]
+    },
+    "compounded_growth": {
+      "sales": {
+        "10 Years": "%",
+        "5 Years": "%",
+        "3 Years": "121%",
+        "TTM": "159%"
+      },
+      "profit": {
+        "10 Years": "%",
+        "5 Years": "%",
+        "3 Years": "362%",
+        "TTM": "156%"
+      },
+      "price_cagr": {
+        "10 Years": "%",
+        "5 Years": "%",
+        "3 Years": "%",
+        "1 Year": "294%"
+      },
+      "roe": {
+        "10 Years": "%",
+        "5 Years": "41%",
+        "3 Years": "42%",
+        "Last Year": "35%"
+      }
+    }
+  },
+  "PRIZOR.NS": {
+    "symbol": "PRIZOR.NS",
+    "name": "Prizor Viztech Limited",
+    "sector": "Information Technology",
+    "industry": "Security & Surveillance Systems",
+    "faceValue": 10.0,
+    "quarterly_results": {
+      "periods": [
+        "Sep 2023",
+        "Mar 2024",
+        "Sep 2024",
+        "Mar 2025",
+        "Sep 2025",
+        "Mar 2026",
+        "Sep 2026"
+      ],
+      "rows": [
+        {
+          "metric": "Sales",
+          "values": [
+            "6.0",
+            "30.0",
+            "31.0",
+            "40.0",
+            "42.0",
+            "106.0",
+            "106.0"
+          ],
+          "raw": [
+            60000000.0,
+            300000000.0,
+            310000000.0,
+            400000000.0,
+            420000000.0,
+            1060000000.0,
+            1060000000.0
+          ],
+          "is_highlight": true
+        },
+        {
+          "metric": "Expenses",
+          "values": [
+            "4.0",
+            "23.0",
+            "25.0",
+            "32.0",
+            "32.0",
+            "82.0",
+            "81.0"
+          ],
+          "raw": [
+            40000000.0,
+            230000000.0,
+            250000000.0,
+            320000000.0,
+            320000000.0,
+            820000000.0,
+            810000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Operating Profit",
+          "values": [
+            "2.0",
+            "7.0",
+            "6.0",
+            "9.0",
+            "10.0",
+            "24.0",
+            "25.0"
+          ],
+          "raw": [
+            20000000.0,
+            70000000.0,
+            60000000.0,
+            90000000.0,
+            100000000.0,
+            240000000.0,
+            250000000.0
+          ],
+          "is_highlight": true
+        },
+        {
+          "metric": "OPM %",
+          "values": [
+            "25%",
+            "23%",
+            "21%",
+            "21%",
+            "23%",
+            "22%",
+            "24%"
+          ],
+          "raw": [
+            25.0,
+            23.0,
+            21.0,
+            21.0,
+            23.0,
+            22.0,
+            24.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Other Income",
+          "values": [
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Interest",
+          "values": [
+            "0.0",
+            "0.0",
+            "0.0",
+            "1.0",
+            "1.0",
+            "2.0",
+            "3.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            0.0,
+            10000000.0,
+            10000000.0,
+            20000000.0,
+            30000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Depreciation",
+          "values": [
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "2.0",
+            "2.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            20000000.0,
+            20000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Profit before tax",
+          "values": [
+            "1.0",
+            "6.0",
+            "6.0",
+            "8.0",
+            "8.0",
+            "20.0",
+            "21.0"
+          ],
+          "raw": [
+            10000000.0,
+            60000000.0,
+            60000000.0,
+            80000000.0,
+            80000000.0,
+            200000000.0,
+            210000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Tax %",
+          "values": [
+            "27%",
+            "27%",
+            "29%",
+            "23%",
+            "26%",
+            "26%",
+            "26%"
+          ],
+          "raw": [
+            27.0,
+            27.0,
+            29.0,
+            23.0,
+            26.0,
+            26.0,
+            26.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Net Profit",
+          "values": [
+            "1.0",
+            "5.0",
+            "4.0",
+            "6.0",
+            "6.0",
+            "15.0",
+            "15.0"
+          ],
+          "raw": [
+            10000000.0,
+            50000000.0,
+            40000000.0,
+            60000000.0,
+            60000000.0,
+            150000000.0,
+            150000000.0
+          ],
+          "is_highlight": true
+        },
+        {
+          "metric": "EPS in Rs",
+          "values": [
+            "1.75",
+            "8.87",
+            "4.00",
+            "5.49",
+            "5.53",
+            "13.75",
+            "14.21"
+          ],
+          "raw": [
+            1.75,
+            8.87,
+            4.0,
+            5.49,
+            5.53,
+            13.75,
+            14.21
+          ],
+          "is_highlight": false
+        }
+      ]
+    },
+    "profit_and_loss": {
+      "periods": [
+        "Mar 2022",
+        "Mar 2023",
+        "Mar 2024",
+        "Mar 2025",
+        "Mar 2026",
+        "TTM"
+      ],
+      "rows": [
+        {
+          "metric": "Sales",
+          "values": [
+            "9.0",
+            "14.0",
+            "36.0",
+            "71.0",
+            "148.0",
+            "212.0"
+          ],
+          "raw": [
+            90000000.0,
+            140000000.0,
+            360000000.0,
+            710000000.0,
+            1480000000.0,
+            2120000000.0
+          ],
+          "is_highlight": true
+        },
+        {
+          "metric": "Sales growth",
+          "values": [
+            "-",
+            "+59%",
+            "+159%",
+            "+99%",
+            "+108%",
+            "+159%"
+          ],
+          "raw": [
+            null,
+            59.0,
+            159.0,
+            99.0,
+            108.0,
+            159.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Expenses",
+          "values": [
+            "8.0",
+            "13.0",
+            "27.0",
+            "56.0",
+            "114.0",
+            "164.0"
+          ],
+          "raw": [
+            80000000.0,
+            130000000.0,
+            270000000.0,
+            560000000.0,
+            1140000000.0,
+            1640000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Operating Profit",
+          "values": [
+            "0.0",
+            "1.0",
+            "8.0",
+            "15.0",
+            "34.0",
+            "49.0"
+          ],
+          "raw": [
+            0.0,
+            10000000.0,
+            80000000.0,
+            150000000.0,
+            340000000.0,
+            490000000.0
+          ],
+          "is_highlight": true
+        },
+        {
+          "metric": "OPM %",
+          "values": [
+            "2.3%",
+            "3.9%",
+            "23%",
+            "21%",
+            "23%",
+            "23%"
+          ],
+          "raw": [
+            2.3,
+            3.9,
+            23.0,
+            21.0,
+            23.0,
+            23.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Other Income",
+          "values": [
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Interest",
+          "values": [
+            "0.0",
+            "0.0",
+            "1.0",
+            "1.0",
+            "4.0",
+            "5.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            10000000.0,
+            10000000.0,
+            40000000.0,
+            50000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Depreciation",
+          "values": [
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "2.0",
+            "4.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            20000000.0,
+            40000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Profit before tax",
+          "values": [
+            "0.0",
+            "0.0",
+            "8.0",
+            "14.0",
+            "28.0",
+            "41.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            80000000.0,
+            140000000.0,
+            280000000.0,
+            410000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Tax %",
+          "values": [
+            "-33%",
+            "30%",
+            "27%",
+            "26%",
+            "26%",
+            "-"
+          ],
+          "raw": [
+            -33.0,
+            30.0,
+            27.0,
+            26.0,
+            26.0,
+            null
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Net Profit",
+          "values": [
+            "0.0",
+            "0.0",
+            "6.0",
+            "10.0",
+            "21.0",
+            "30.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            60000000.0,
+            100000000.0,
+            210000000.0,
+            300000000.0
+          ],
+          "is_highlight": true
+        },
+        {
+          "metric": "EPS in Rs",
+          "values": [
+            "0.08",
+            "0.40",
+            "10.62",
+            "9.49",
+            "19.23",
+            "27.96"
+          ],
+          "raw": [
+            0.08,
+            0.4,
+            10.62,
+            9.49,
+            19.23,
+            27.96
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Dividend Payout %",
+          "values": [
+            "0%",
+            "0%",
+            "0%",
+            "0%",
+            "0%",
+            "-"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            null
+          ],
+          "is_highlight": false
+        }
+      ]
+    },
+    "balance_sheet": {
+      "periods": [
+        "Mar 2022",
+        "Mar 2023",
+        "Mar 2024",
+        "Mar 2025",
+        "Mar 2026",
+        "Sep 2026"
+      ],
+      "rows": [
+        {
+          "metric": "Equity Capital",
+          "values": [
+            "0.8",
+            "0.8",
+            "0.8",
+            "11.0",
+            "11.0",
+            "11.0"
+          ],
+          "raw": [
+            8000000.0,
+            8000000.0,
+            8000000.0,
+            110000000.0,
+            110000000.0,
+            110000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Reserves",
+          "values": [
+            "0.0",
+            "0.0",
+            "6.0",
+            "32.0",
+            "63.0",
+            "79.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            60000000.0,
+            320000000.0,
+            630000000.0,
+            790000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Borrowings",
+          "values": [
+            "3.0",
+            "5.0",
+            "10.0",
+            "8.0",
+            "42.0",
+            "58.0"
+          ],
+          "raw": [
+            30000000.0,
+            50000000.0,
+            100000000.0,
+            80000000.0,
+            420000000.0,
+            580000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Other Liabilities",
+          "values": [
+            "1.0",
+            "2.0",
+            "8.0",
+            "6.0",
+            "25.0",
+            "29.0"
+          ],
+          "raw": [
+            10000000.0,
+            20000000.0,
+            80000000.0,
+            60000000.0,
+            250000000.0,
+            290000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Total Liabilities",
+          "values": [
+            "5.0",
+            "9.0",
+            "25.0",
+            "57.0",
+            "141.0",
+            "177.0"
+          ],
+          "raw": [
+            50000000.0,
+            90000000.0,
+            250000000.0,
+            570000000.0,
+            1410000000.0,
+            1770000000.0
+          ],
+          "is_highlight": true
+        },
+        {
+          "metric": "Fixed Assets",
+          "values": [
+            "0.0",
+            "0.0",
+            "2.0",
+            "8.0",
+            "26.0",
+            "35.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            20000000.0,
+            80000000.0,
+            260000000.0,
+            350000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "CWIP",
+          "values": [
+            "0.0",
+            "0.0",
+            "0.0",
+            "2.0",
+            "12.0",
+            "9.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            0.0,
+            20000000.0,
+            120000000.0,
+            90000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Investments",
+          "values": [
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Other Assets",
+          "values": [
+            "5.0",
+            "8.0",
+            "23.0",
+            "47.0",
+            "102.0",
+            "133.0"
+          ],
+          "raw": [
+            50000000.0,
+            80000000.0,
+            230000000.0,
+            470000000.0,
+            1020000000.0,
+            1330000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Total Assets",
+          "values": [
+            "5.0",
+            "9.0",
+            "25.0",
+            "57.0",
+            "141.0",
+            "177.0"
+          ],
+          "raw": [
+            50000000.0,
+            90000000.0,
+            250000000.0,
+            570000000.0,
+            1410000000.0,
+            1770000000.0
+          ],
+          "is_highlight": true
+        }
+      ]
+    },
+    "cash_flows": {
+      "periods": [
+        "Mar 2022",
+        "Mar 2023",
+        "Mar 2024",
+        "Mar 2025",
+        "Mar 2026"
+      ],
+      "rows": [
+        {
+          "metric": "Cash from Operating Activity",
+          "values": [
+            "-1.0",
+            "-2.0",
+            "-2.0",
+            "-14.0",
+            "0.0"
+          ],
+          "raw": [
+            -10000000.0,
+            -20000000.0,
+            -20000000.0,
+            -140000000.0,
+            0.0
+          ],
+          "is_highlight": true
+        },
+        {
+          "metric": "Cash from Investing Activity",
+          "values": [
+            "-0.0",
+            "-0.0",
+            "-2.0",
+            "-8.0",
+            "-41.0"
+          ],
+          "raw": [
+            -0.0,
+            -0.0,
+            -20000000.0,
+            -80000000.0,
+            -410000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Cash from Financing Activity",
+          "values": [
+            "1.0",
+            "2.0",
+            "4.0",
+            "23.0",
+            "42.0"
+          ],
+          "raw": [
+            10000000.0,
+            20000000.0,
+            40000000.0,
+            230000000.0,
+            420000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Net Cash Flow",
+          "values": [
+            "0.0",
+            "-0.0",
+            "-0.0",
+            "0.0",
+            "1.0"
+          ],
+          "raw": [
+            0.0,
+            -0.0,
+            -0.0,
+            0.0,
+            10000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Free Cash Flow",
+          "values": [
+            "-1.0",
+            "-2.0",
+            "-4.0",
+            "-22.0",
+            "-17.0"
+          ],
+          "raw": [
+            -10000000.0,
+            -20000000.0,
+            -40000000.0,
+            -220000000.0,
+            -170000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "CFO/EBITDA Share of operating profit converting into cash: CFO (before tax) / Operating Profit",
+          "values": [
+            "-515%",
+            "-328%",
+            "-21%",
+            "-80%",
+            "11%"
+          ],
+          "raw": [
+            -515.0,
+            -328.0,
+            -21.0,
+            -80.0,
+            11.0
+          ],
+          "is_highlight": false
+        }
+      ]
+    },
+    "ratios_table": {
+      "periods": [
+        "Mar 2022",
+        "Mar 2023",
+        "Mar 2024",
+        "Mar 2025",
+        "Mar 2026"
+      ],
+      "rows": [
+        {
+          "metric": "Debtor Days",
+          "values": [
+            "13.0",
+            "146.0",
+            "82.0",
+            "81.0",
+            "95.0"
+          ],
+          "raw": [
+            130000000.0,
+            1460000000.0,
+            820000000.0,
+            810000000.0,
+            950000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Inventory Days",
+          "values": [
+            "226.0",
+            "86.0",
+            "206.0",
+            "200.0",
+            "174.0"
+          ],
+          "raw": [
+            2260000000.0,
+            860000000.0,
+            2060000000.0,
+            2000000000.0,
+            1740000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Days Payable",
+          "values": [
+            "52.0",
+            "53.0",
+            "84.0",
+            "18.0",
+            "58.0"
+          ],
+          "raw": [
+            520000000.0,
+            530000000.0,
+            840000000.0,
+            180000000.0,
+            580000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Cash Conversion Cycle",
+          "values": [
+            "187.0",
+            "178.0",
+            "203.0",
+            "262.0",
+            "212.0"
+          ],
+          "raw": [
+            1870000000.0,
+            1780000000.0,
+            2030000000.0,
+            2620000000.0,
+            2120000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Working Capital Days",
+          "values": [
+            "102.0",
+            "101.0",
+            "99.0",
+            "191.0",
+            "85.0"
+          ],
+          "raw": [
+            1020000000.0,
+            1010000000.0,
+            990000000.0,
+            1910000000.0,
+            850000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "ROCE %",
+          "values": [
+            "-",
+            "12%",
+            "72%",
+            "45%",
+            "38%"
+          ],
+          "raw": [
+            null,
+            12.0,
+            72.0,
+            45.0,
+            38.0
+          ],
+          "is_highlight": false
+        }
+      ]
+    },
+    "shareholding": {
+      "periods": [
+        "Sep 2024",
+        "Dec 2024",
+        "Mar 2025",
+        "Jun 2025",
+        "Sep 2025",
+        "Dec 2025",
+        "Mar 2026",
+        "Jun 2026",
+        "Sep 2026",
+        "Oct 2026"
+      ],
+      "rows": [
+        {
+          "name": "Promoters",
+          "values": [
+            "68.28%",
+            "68.28%",
+            "68.28%",
+            "68.60%",
+            "68.60%",
+            "68.60%",
+            "67.93%",
+            "67.93%",
+            "67.93%",
+            "60.32%"
+          ]
+        },
+        {
+          "name": "FIIs",
+          "values": [
+            "3.37%",
+            "1.42%",
+            "1.42%",
+            "1.41%",
+            "1.20%",
+            "1.17%",
+            "1.19%",
+            "1.19%",
+            "0.70%",
+            "2.03%"
+          ]
+        },
+        {
+          "name": "DIIs",
+          "values": [
+            "0.82%",
+            "0.51%",
+            "0.00%",
+            "0.00%",
+            "0.00%",
+            "0.00%",
+            "0.00%",
+            "0.00%",
+            "0.00%",
+            "1.03%"
+          ]
+        },
+        {
+          "name": "Public",
+          "values": [
+            "27.53%",
+            "29.79%",
+            "30.30%",
+            "29.98%",
+            "30.20%",
+            "30.23%",
+            "30.87%",
+            "30.87%",
+            "31.36%",
+            "36.62%"
+          ]
+        },
+        {
+          "name": "No. of Shareholders",
+          "values": [
+            "843",
+            "1,414",
+            "1,523",
+            "1,402",
+            "1,395",
+            "1,510",
+            "1,446",
+            "1,851",
+            "1,996",
+            "2,018"
+          ]
+        }
+      ]
+    },
+    "compounded_growth": {
+      "sales": {
+        "10 Years": "%",
+        "5 Years": "%",
+        "3 Years": "121%",
+        "TTM": "159%"
+      },
+      "profit": {
+        "10 Years": "%",
+        "5 Years": "%",
+        "3 Years": "362%",
+        "TTM": "156%"
+      },
+      "price_cagr": {
+        "10 Years": "%",
+        "5 Years": "%",
+        "3 Years": "%",
+        "1 Year": "294%"
+      },
+      "roe": {
+        "10 Years": "%",
+        "5 Years": "41%",
+        "3 Years": "42%",
+        "Last Year": "35%"
+      }
+    }
+  },
+  "PRIZOR-SM.NS": {
+    "symbol": "PRIZOR.NS",
+    "name": "Prizor Viztech Limited",
+    "sector": "Information Technology",
+    "industry": "Security & Surveillance Systems",
+    "faceValue": 10.0,
+    "quarterly_results": {
+      "periods": [
+        "Sep 2023",
+        "Mar 2024",
+        "Sep 2024",
+        "Mar 2025",
+        "Sep 2025",
+        "Mar 2026",
+        "Sep 2026"
+      ],
+      "rows": [
+        {
+          "metric": "Sales",
+          "values": [
+            "6.0",
+            "30.0",
+            "31.0",
+            "40.0",
+            "42.0",
+            "106.0",
+            "106.0"
+          ],
+          "raw": [
+            60000000.0,
+            300000000.0,
+            310000000.0,
+            400000000.0,
+            420000000.0,
+            1060000000.0,
+            1060000000.0
+          ],
+          "is_highlight": true
+        },
+        {
+          "metric": "Expenses",
+          "values": [
+            "4.0",
+            "23.0",
+            "25.0",
+            "32.0",
+            "32.0",
+            "82.0",
+            "81.0"
+          ],
+          "raw": [
+            40000000.0,
+            230000000.0,
+            250000000.0,
+            320000000.0,
+            320000000.0,
+            820000000.0,
+            810000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Operating Profit",
+          "values": [
+            "2.0",
+            "7.0",
+            "6.0",
+            "9.0",
+            "10.0",
+            "24.0",
+            "25.0"
+          ],
+          "raw": [
+            20000000.0,
+            70000000.0,
+            60000000.0,
+            90000000.0,
+            100000000.0,
+            240000000.0,
+            250000000.0
+          ],
+          "is_highlight": true
+        },
+        {
+          "metric": "OPM %",
+          "values": [
+            "25%",
+            "23%",
+            "21%",
+            "21%",
+            "23%",
+            "22%",
+            "24%"
+          ],
+          "raw": [
+            25.0,
+            23.0,
+            21.0,
+            21.0,
+            23.0,
+            22.0,
+            24.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Other Income",
+          "values": [
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Interest",
+          "values": [
+            "0.0",
+            "0.0",
+            "0.0",
+            "1.0",
+            "1.0",
+            "2.0",
+            "3.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            0.0,
+            10000000.0,
+            10000000.0,
+            20000000.0,
+            30000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Depreciation",
+          "values": [
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "2.0",
+            "2.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            20000000.0,
+            20000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Profit before tax",
+          "values": [
+            "1.0",
+            "6.0",
+            "6.0",
+            "8.0",
+            "8.0",
+            "20.0",
+            "21.0"
+          ],
+          "raw": [
+            10000000.0,
+            60000000.0,
+            60000000.0,
+            80000000.0,
+            80000000.0,
+            200000000.0,
+            210000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Tax %",
+          "values": [
+            "27%",
+            "27%",
+            "29%",
+            "23%",
+            "26%",
+            "26%",
+            "26%"
+          ],
+          "raw": [
+            27.0,
+            27.0,
+            29.0,
+            23.0,
+            26.0,
+            26.0,
+            26.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Net Profit",
+          "values": [
+            "1.0",
+            "5.0",
+            "4.0",
+            "6.0",
+            "6.0",
+            "15.0",
+            "15.0"
+          ],
+          "raw": [
+            10000000.0,
+            50000000.0,
+            40000000.0,
+            60000000.0,
+            60000000.0,
+            150000000.0,
+            150000000.0
+          ],
+          "is_highlight": true
+        },
+        {
+          "metric": "EPS in Rs",
+          "values": [
+            "1.75",
+            "8.87",
+            "4.00",
+            "5.49",
+            "5.53",
+            "13.75",
+            "14.21"
+          ],
+          "raw": [
+            1.75,
+            8.87,
+            4.0,
+            5.49,
+            5.53,
+            13.75,
+            14.21
+          ],
+          "is_highlight": false
+        }
+      ]
+    },
+    "profit_and_loss": {
+      "periods": [
+        "Mar 2022",
+        "Mar 2023",
+        "Mar 2024",
+        "Mar 2025",
+        "Mar 2026",
+        "TTM"
+      ],
+      "rows": [
+        {
+          "metric": "Sales",
+          "values": [
+            "9.0",
+            "14.0",
+            "36.0",
+            "71.0",
+            "148.0",
+            "212.0"
+          ],
+          "raw": [
+            90000000.0,
+            140000000.0,
+            360000000.0,
+            710000000.0,
+            1480000000.0,
+            2120000000.0
+          ],
+          "is_highlight": true
+        },
+        {
+          "metric": "Sales growth",
+          "values": [
+            "-",
+            "+59%",
+            "+159%",
+            "+99%",
+            "+108%",
+            "+159%"
+          ],
+          "raw": [
+            null,
+            59.0,
+            159.0,
+            99.0,
+            108.0,
+            159.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Expenses",
+          "values": [
+            "8.0",
+            "13.0",
+            "27.0",
+            "56.0",
+            "114.0",
+            "164.0"
+          ],
+          "raw": [
+            80000000.0,
+            130000000.0,
+            270000000.0,
+            560000000.0,
+            1140000000.0,
+            1640000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Operating Profit",
+          "values": [
+            "0.0",
+            "1.0",
+            "8.0",
+            "15.0",
+            "34.0",
+            "49.0"
+          ],
+          "raw": [
+            0.0,
+            10000000.0,
+            80000000.0,
+            150000000.0,
+            340000000.0,
+            490000000.0
+          ],
+          "is_highlight": true
+        },
+        {
+          "metric": "OPM %",
+          "values": [
+            "2.3%",
+            "3.9%",
+            "23%",
+            "21%",
+            "23%",
+            "23%"
+          ],
+          "raw": [
+            2.3,
+            3.9,
+            23.0,
+            21.0,
+            23.0,
+            23.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Other Income",
+          "values": [
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Interest",
+          "values": [
+            "0.0",
+            "0.0",
+            "1.0",
+            "1.0",
+            "4.0",
+            "5.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            10000000.0,
+            10000000.0,
+            40000000.0,
+            50000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Depreciation",
+          "values": [
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "2.0",
+            "4.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            20000000.0,
+            40000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Profit before tax",
+          "values": [
+            "0.0",
+            "0.0",
+            "8.0",
+            "14.0",
+            "28.0",
+            "41.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            80000000.0,
+            140000000.0,
+            280000000.0,
+            410000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Tax %",
+          "values": [
+            "-33%",
+            "30%",
+            "27%",
+            "26%",
+            "26%",
+            "-"
+          ],
+          "raw": [
+            -33.0,
+            30.0,
+            27.0,
+            26.0,
+            26.0,
+            null
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Net Profit",
+          "values": [
+            "0.0",
+            "0.0",
+            "6.0",
+            "10.0",
+            "21.0",
+            "30.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            60000000.0,
+            100000000.0,
+            210000000.0,
+            300000000.0
+          ],
+          "is_highlight": true
+        },
+        {
+          "metric": "EPS in Rs",
+          "values": [
+            "0.08",
+            "0.40",
+            "10.62",
+            "9.49",
+            "19.23",
+            "27.96"
+          ],
+          "raw": [
+            0.08,
+            0.4,
+            10.62,
+            9.49,
+            19.23,
+            27.96
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Dividend Payout %",
+          "values": [
+            "0%",
+            "0%",
+            "0%",
+            "0%",
+            "0%",
+            "-"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            null
+          ],
+          "is_highlight": false
+        }
+      ]
+    },
+    "balance_sheet": {
+      "periods": [
+        "Mar 2022",
+        "Mar 2023",
+        "Mar 2024",
+        "Mar 2025",
+        "Mar 2026",
+        "Sep 2026"
+      ],
+      "rows": [
+        {
+          "metric": "Equity Capital",
+          "values": [
+            "0.8",
+            "0.8",
+            "0.8",
+            "11.0",
+            "11.0",
+            "11.0"
+          ],
+          "raw": [
+            8000000.0,
+            8000000.0,
+            8000000.0,
+            110000000.0,
+            110000000.0,
+            110000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Reserves",
+          "values": [
+            "0.0",
+            "0.0",
+            "6.0",
+            "32.0",
+            "63.0",
+            "79.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            60000000.0,
+            320000000.0,
+            630000000.0,
+            790000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Borrowings",
+          "values": [
+            "3.0",
+            "5.0",
+            "10.0",
+            "8.0",
+            "42.0",
+            "58.0"
+          ],
+          "raw": [
+            30000000.0,
+            50000000.0,
+            100000000.0,
+            80000000.0,
+            420000000.0,
+            580000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Other Liabilities",
+          "values": [
+            "1.0",
+            "2.0",
+            "8.0",
+            "6.0",
+            "25.0",
+            "29.0"
+          ],
+          "raw": [
+            10000000.0,
+            20000000.0,
+            80000000.0,
+            60000000.0,
+            250000000.0,
+            290000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Total Liabilities",
+          "values": [
+            "5.0",
+            "9.0",
+            "25.0",
+            "57.0",
+            "141.0",
+            "177.0"
+          ],
+          "raw": [
+            50000000.0,
+            90000000.0,
+            250000000.0,
+            570000000.0,
+            1410000000.0,
+            1770000000.0
+          ],
+          "is_highlight": true
+        },
+        {
+          "metric": "Fixed Assets",
+          "values": [
+            "0.0",
+            "0.0",
+            "2.0",
+            "8.0",
+            "26.0",
+            "35.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            20000000.0,
+            80000000.0,
+            260000000.0,
+            350000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "CWIP",
+          "values": [
+            "0.0",
+            "0.0",
+            "0.0",
+            "2.0",
+            "12.0",
+            "9.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            0.0,
+            20000000.0,
+            120000000.0,
+            90000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Investments",
+          "values": [
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0",
+            "0.0"
+          ],
+          "raw": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Other Assets",
+          "values": [
+            "5.0",
+            "8.0",
+            "23.0",
+            "47.0",
+            "102.0",
+            "133.0"
+          ],
+          "raw": [
+            50000000.0,
+            80000000.0,
+            230000000.0,
+            470000000.0,
+            1020000000.0,
+            1330000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Total Assets",
+          "values": [
+            "5.0",
+            "9.0",
+            "25.0",
+            "57.0",
+            "141.0",
+            "177.0"
+          ],
+          "raw": [
+            50000000.0,
+            90000000.0,
+            250000000.0,
+            570000000.0,
+            1410000000.0,
+            1770000000.0
+          ],
+          "is_highlight": true
+        }
+      ]
+    },
+    "cash_flows": {
+      "periods": [
+        "Mar 2022",
+        "Mar 2023",
+        "Mar 2024",
+        "Mar 2025",
+        "Mar 2026"
+      ],
+      "rows": [
+        {
+          "metric": "Cash from Operating Activity",
+          "values": [
+            "-1.0",
+            "-2.0",
+            "-2.0",
+            "-14.0",
+            "0.0"
+          ],
+          "raw": [
+            -10000000.0,
+            -20000000.0,
+            -20000000.0,
+            -140000000.0,
+            0.0
+          ],
+          "is_highlight": true
+        },
+        {
+          "metric": "Cash from Investing Activity",
+          "values": [
+            "-0.0",
+            "-0.0",
+            "-2.0",
+            "-8.0",
+            "-41.0"
+          ],
+          "raw": [
+            -0.0,
+            -0.0,
+            -20000000.0,
+            -80000000.0,
+            -410000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Cash from Financing Activity",
+          "values": [
+            "1.0",
+            "2.0",
+            "4.0",
+            "23.0",
+            "42.0"
+          ],
+          "raw": [
+            10000000.0,
+            20000000.0,
+            40000000.0,
+            230000000.0,
+            420000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Net Cash Flow",
+          "values": [
+            "0.0",
+            "-0.0",
+            "-0.0",
+            "0.0",
+            "1.0"
+          ],
+          "raw": [
+            0.0,
+            -0.0,
+            -0.0,
+            0.0,
+            10000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Free Cash Flow",
+          "values": [
+            "-1.0",
+            "-2.0",
+            "-4.0",
+            "-22.0",
+            "-17.0"
+          ],
+          "raw": [
+            -10000000.0,
+            -20000000.0,
+            -40000000.0,
+            -220000000.0,
+            -170000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "CFO/EBITDA Share of operating profit converting into cash: CFO (before tax) / Operating Profit",
+          "values": [
+            "-515%",
+            "-328%",
+            "-21%",
+            "-80%",
+            "11%"
+          ],
+          "raw": [
+            -515.0,
+            -328.0,
+            -21.0,
+            -80.0,
+            11.0
+          ],
+          "is_highlight": false
+        }
+      ]
+    },
+    "ratios_table": {
+      "periods": [
+        "Mar 2022",
+        "Mar 2023",
+        "Mar 2024",
+        "Mar 2025",
+        "Mar 2026"
+      ],
+      "rows": [
+        {
+          "metric": "Debtor Days",
+          "values": [
+            "13.0",
+            "146.0",
+            "82.0",
+            "81.0",
+            "95.0"
+          ],
+          "raw": [
+            130000000.0,
+            1460000000.0,
+            820000000.0,
+            810000000.0,
+            950000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Inventory Days",
+          "values": [
+            "226.0",
+            "86.0",
+            "206.0",
+            "200.0",
+            "174.0"
+          ],
+          "raw": [
+            2260000000.0,
+            860000000.0,
+            2060000000.0,
+            2000000000.0,
+            1740000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Days Payable",
+          "values": [
+            "52.0",
+            "53.0",
+            "84.0",
+            "18.0",
+            "58.0"
+          ],
+          "raw": [
+            520000000.0,
+            530000000.0,
+            840000000.0,
+            180000000.0,
+            580000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Cash Conversion Cycle",
+          "values": [
+            "187.0",
+            "178.0",
+            "203.0",
+            "262.0",
+            "212.0"
+          ],
+          "raw": [
+            1870000000.0,
+            1780000000.0,
+            2030000000.0,
+            2620000000.0,
+            2120000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "Working Capital Days",
+          "values": [
+            "102.0",
+            "101.0",
+            "99.0",
+            "191.0",
+            "85.0"
+          ],
+          "raw": [
+            1020000000.0,
+            1010000000.0,
+            990000000.0,
+            1910000000.0,
+            850000000.0
+          ],
+          "is_highlight": false
+        },
+        {
+          "metric": "ROCE %",
+          "values": [
+            "-",
+            "12%",
+            "72%",
+            "45%",
+            "38%"
+          ],
+          "raw": [
+            null,
+            12.0,
+            72.0,
+            45.0,
+            38.0
+          ],
+          "is_highlight": false
+        }
+      ]
+    },
+    "shareholding": {
+      "periods": [
+        "Sep 2024",
+        "Dec 2024",
+        "Mar 2025",
+        "Jun 2025",
+        "Sep 2025",
+        "Dec 2025",
+        "Mar 2026",
+        "Jun 2026",
+        "Sep 2026",
+        "Oct 2026"
+      ],
+      "rows": [
+        {
+          "name": "Promoters",
+          "values": [
+            "68.28%",
+            "68.28%",
+            "68.28%",
+            "68.60%",
+            "68.60%",
+            "68.60%",
+            "67.93%",
+            "67.93%",
+            "67.93%",
+            "60.32%"
+          ]
+        },
+        {
+          "name": "FIIs",
+          "values": [
+            "3.37%",
+            "1.42%",
+            "1.42%",
+            "1.41%",
+            "1.20%",
+            "1.17%",
+            "1.19%",
+            "1.19%",
+            "0.70%",
+            "2.03%"
+          ]
+        },
+        {
+          "name": "DIIs",
+          "values": [
+            "0.82%",
+            "0.51%",
+            "0.00%",
+            "0.00%",
+            "0.00%",
+            "0.00%",
+            "0.00%",
+            "0.00%",
+            "0.00%",
+            "1.03%"
+          ]
+        },
+        {
+          "name": "Public",
+          "values": [
+            "27.53%",
+            "29.79%",
+            "30.30%",
+            "29.98%",
+            "30.20%",
+            "30.23%",
+            "30.87%",
+            "30.87%",
+            "31.36%",
+            "36.62%"
+          ]
+        },
+        {
+          "name": "No. of Shareholders",
+          "values": [
+            "843",
+            "1,414",
+            "1,523",
+            "1,402",
+            "1,395",
+            "1,510",
+            "1,446",
+            "1,851",
+            "1,996",
+            "2,018"
+          ]
+        }
+      ]
+    },
+    "compounded_growth": {
+      "sales": {
+        "10 Years": "%",
+        "5 Years": "%",
+        "3 Years": "121%",
+        "TTM": "159%"
+      },
+      "profit": {
+        "10 Years": "%",
+        "5 Years": "%",
+        "3 Years": "362%",
+        "TTM": "156%"
+      },
+      "price_cagr": {
+        "10 Years": "%",
+        "5 Years": "%",
+        "3 Years": "%",
+        "1 Year": "294%"
+      },
+      "roe": {
+        "10 Years": "%",
+        "5 Years": "41%",
+        "3 Years": "42%",
+        "Last Year": "35%"
+      }
+    }
+  }
+}
