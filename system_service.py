@@ -413,6 +413,8 @@ def check_github_update(force: bool = False) -> Dict[str, Any]:
 
     try:
         payload = resp.json()
+        if not isinstance(payload, dict):
+            raise ValueError("expected JSON object")
     except Exception as exc:
         return _build_update_response(
             current_version=current_version,
@@ -548,10 +550,11 @@ def get_diagnostics_bundle(tail_lines: int = 80) -> Dict[str, Any]:
             ]
         )
 
+    header_text = sanitize_log_text("\n".join(summary_lines))
     if sanitized_tail:
-        summary_lines.extend(["", "Recent Log Tail:", sanitized_tail])
-
-    diagnostics_text = sanitize_log_text("\n".join(summary_lines))
+        diagnostics_text = sanitize_log_text(f"{header_text}\n\nRecent Log Tail:\n{sanitized_tail}")
+    else:
+        diagnostics_text = header_text
 
     issue_title = (
         f"[Bug] {crash_marker.get('error_type')}: {crash_marker.get('message', '')[:60]}"
@@ -565,7 +568,20 @@ def get_diagnostics_bundle(tail_lines: int = 80) -> Dict[str, Any]:
         "```\n"
     )
     max_body_diag = 4500
-    body_diag = diagnostics_text[-max_body_diag:] if len(diagnostics_text) > max_body_diag else diagnostics_text
+    tail_header = "\n\nRecent Log Tail:\n"
+    remaining = max_body_diag - len(header_text) - len(tail_header)
+    if sanitized_tail and remaining > 0:
+        if len(sanitized_tail) > remaining:
+            marker = "...(truncated)...\n"
+            if remaining > len(marker) + 20:
+                tail_for_url = marker + sanitized_tail[-(remaining - len(marker)):]
+            else:
+                tail_for_url = sanitized_tail[-remaining:]
+        else:
+            tail_for_url = sanitized_tail
+        body_diag = f"{header_text}{tail_header}{tail_for_url}"
+    else:
+        body_diag = header_text[:max_body_diag]
     issue_body = f"{issue_body_prefix}{body_diag}\n```\n"
     issue_query = urlencode({"title": issue_title, "body": issue_body})
     github_issue_url = f"https://github.com/{repo}/issues/new?{issue_query}"

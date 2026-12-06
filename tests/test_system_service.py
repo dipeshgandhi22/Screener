@@ -286,3 +286,51 @@ def test_system_api_endpoints_and_global_exception_logger(monkeypatch, tmp_path)
 
             diag_after = client.get("/api/system/diagnostics").json()
             assert diag_after["has_recent_crash"] is False
+
+
+def test_update_check_non_dict_200_json_graceful(monkeypatch, tmp_path):
+    monkeypatch.setenv("IST_DATA_DIR", str(tmp_path))
+    _, _, system_service = _reload_system_modules()
+
+    for bad_payload in ([], None, "unexpected string"):
+        class FakeNonDict200Response:
+            status_code = 200
+
+            def json(self, _p=bad_payload):
+                return _p
+
+        monkeypatch.setattr("requests.get", lambda *a, **kw: FakeNonDict200Response())
+        res = system_service.check_github_update(force=True)
+        assert res["update_available"] is False
+        assert res["error"]
+
+
+def test_diagnostics_url_preserves_header_and_crash_when_log_is_large(monkeypatch, tmp_path):
+    from urllib.parse import parse_qs, urlparse
+
+    monkeypatch.setenv("IST_DATA_DIR", str(tmp_path))
+    _, _, system_service = _reload_system_modules()
+
+    log_path = tmp_path / "logs" / "terminal.log"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    # Write >6,500 chars of log lines so URL body must truncate the log tail
+    large_lines = [f"2026-12-06 12:00:{i % 60:02d} [INFO] worker: line {i:04d} " + ("x" * 100) + "\n" for i in range(60)]
+    log_path.write_text("".join(large_lines), encoding="utf-8")
+
+    try:
+        raise ValueError("Critical startup failure")
+    except ValueError as exc:
+        system_service.record_crash(exc, context="startup")
+
+    bundle = system_service.get_diagnostics_bundle()
+    parsed = urlparse(bundle["github_issue_url"])
+    body = parse_qs(parsed.query)["body"][0]
+
+    assert "App Version: 1.0.0" in body
+    assert "OS:" in body
+    assert "Python:" in body
+    assert "Recent Crash Marker:" in body
+    assert "Critical startup failure" in body
+    assert "Recent Log Tail:" in body
+    assert len(body) < 4800
+
