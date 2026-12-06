@@ -13,11 +13,13 @@ import logging
 import threading
 from datetime import datetime
 from typing import Optional, List, Dict, Any
-from fastapi import FastAPI, Query, HTTPException, BackgroundTasks
+from fastapi import FastAPI, Query, HTTPException, BackgroundTasks, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
 import yfinance as yf
+import system_service
+import user_prefs
 
 logger = logging.getLogger("main")
 
@@ -196,6 +198,12 @@ async def _realtime_market_loop():
 async def lifespan(app: FastAPI):
     global _MARKET_LOOP_RUNNING
     try:
+        system_service.configure_file_logging()
+        system_service.install_excepthook()
+    except Exception as e:
+        logger.warning(f"Startup logging initialization warning: {e}")
+
+    try:
         import db
         db.init_db()
         import market_data_engine
@@ -221,9 +229,22 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Indian Stock Screener",
     description="Stock market screener application for Indian Equities powered directly by yfinance",
-    version="1.0.0",
+    version=system_service.get_version(),
     lifespan=lifespan
 )
+
+
+@app.exception_handler(Exception)
+async def global_unhandled_exception_handler(request: Request, exc: Exception):
+    """Log unhandled route exceptions safely without leaking user home paths."""
+    system_service.record_crash(exc, context=f"{request.method} {request.url.path}")
+    return JSONResponse(
+        status_code=500,
+        content={
+            "detail": "Internal server error",
+            "diagnostics_available": True,
+        },
+    )
 
 # CORS middleware for personal/local access
 app.add_middleware(
@@ -1845,6 +1866,50 @@ def _trigger_process_shutdown() -> None:
         os.kill(os.getpid(), signal.SIGINT)
     except Exception:
         os._exit(0)
+
+
+class SystemPrefsUpdate(BaseModel):
+    disclaimer_accepted: Optional[bool] = None
+    auto_check_updates: Optional[bool] = None
+    skipped_version: Optional[str] = None
+
+
+@app.get("/api/system/info")
+def get_system_info_endpoint():
+    """Return runtime version, OS/arch, DATA_DIR, and MCP launch metadata."""
+    return system_service.get_system_info()
+
+
+@app.get("/api/system/prefs")
+def get_system_prefs():
+    """Return persisted user preferences."""
+    return user_prefs.load_prefs()
+
+
+@app.post("/api/system/prefs")
+def update_system_prefs(payload: SystemPrefsUpdate):
+    """Merge provided preference fields and persist atomically."""
+    updates = payload.model_dump(exclude_unset=True, exclude_none=True)
+    return user_prefs.save_prefs(updates)
+
+
+@app.get("/api/system/update-check")
+def check_system_updates(force: bool = Query(False, description="Bypass 24h update check cache")):
+    """Check GitHub Releases API for newer versions with 24h cache and offline fallback."""
+    return system_service.check_github_update(force=force)
+
+
+@app.get("/api/system/diagnostics")
+def get_system_diagnostics(tail_lines: int = Query(80, ge=10, le=200)):
+    """Return sanitized system summary, recent log tail, crash marker, and GitHub issue URL."""
+    return system_service.get_diagnostics_bundle(tail_lines=tail_lines)
+
+
+@app.post("/api/system/diagnostics/ack")
+def ack_system_diagnostics():
+    """Clear the persisted crash marker after user acknowledgment."""
+    cleared = system_service.clear_crash_marker()
+    return {"cleared": cleared}
 
 
 @app.post("/api/system/shutdown")
