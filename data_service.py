@@ -19,7 +19,6 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from typing import Dict, Any, List, Optional
 import requests
-from bs4 import BeautifulSoup
 import re
 import pandas as pd
 import numpy as np
@@ -793,52 +792,6 @@ from app_paths import get_bundle_path, get_data_path
 _SME_FUNDAMENTALS_CACHE = None
 _KNOWN_SME_TICKERS = {"PRIZOR", "K2INFRA", "ALPEXSOLAR", "TAC", "CGRAPHICS", "TGL", "DCG", "VIVIDEL"}
 
-_SCREENER_CACHE: Dict[str, Any] = {}
-SCREENER_CACHE_FILE = get_data_path("screener_cache.json")
-
-def _load_screener_cache() -> Dict[str, Any]:
-    global _SCREENER_CACHE
-    if not _SCREENER_CACHE:
-        p = SCREENER_CACHE_FILE
-        if not p.exists() or p.stat().st_size < 100:
-            p_bundle = get_bundle_path("screener_cache.json")
-            if p_bundle.exists():
-                p = p_bundle
-        if p.exists():
-            try:
-                with open(p, "r", encoding="utf-8") as f:
-                    _SCREENER_CACHE = json.load(f)
-            except Exception:
-                _SCREENER_CACHE = {}
-    return _SCREENER_CACHE
-
-_SCREENER_CACHE_LOCK = threading.Lock()
-
-def _write_screener_cache_worker(cache_copy: Dict[str, Any]):
-    temp_path = str(SCREENER_CACHE_FILE) + ".tmp"
-    try:
-        with open(temp_path, "w", encoding="utf-8") as f:
-            json.dump(cache_copy, f, ensure_ascii=False)
-        os.replace(temp_path, str(SCREENER_CACHE_FILE))
-    except Exception:
-        if os.path.exists(temp_path):
-            try:
-                os.remove(temp_path)
-            except Exception:
-                pass
-
-def _save_screener_cache_entry(clean_ticker: str, data: Dict[str, Any]):
-    global _SCREENER_CACHE
-    with _SCREENER_CACHE_LOCK:
-        cache = _load_screener_cache()
-        if isinstance(data, dict):
-            data["updated_at"] = time.time()
-        cache[clean_ticker] = data
-        cache_snapshot = dict(cache)
-    # Offload large JSON serialization and disk write to background daemon thread
-    t = threading.Thread(target=_write_screener_cache_worker, args=(cache_snapshot,), daemon=True)
-    t.start()
-
 def ensure_chronological_statement(stmt: Dict[str, Any]) -> Dict[str, Any]:
     """Ensures statement periods and row values are sorted chronologically (oldest on left, newest on right)."""
     if not stmt or not isinstance(stmt, dict) or not stmt.get("periods") or not stmt.get("rows"):
@@ -863,204 +816,27 @@ def ensure_chronological_statement(stmt: Dict[str, Any]) -> Dict[str, Any]:
         return {"periods": rev_periods, "rows": rev_rows}
     return stmt
 
+def get_screener_external_url(ticker: str) -> str:
+    """Return the external Screener.in URL for a stock symbol without scraping."""
+    clean_t = (
+        (ticker or "")
+        .strip()
+        .upper()
+        .replace(".NS", "")
+        .replace(".BO", "")
+        .replace("-SM", "")
+    )
+    return f"https://www.screener.in/company/{clean_t}/"
+
+
 def fetch_screener_financials_full(ticker: str, company_name: str = "") -> Optional[Dict[str, Any]]:
-    """
-    Scrapes Screener.in for Indian stocks to obtain authentic 10-12 years data:
-    - quarterly_results (up to 13 quarters)
-    - profit_and_loss (up to 13 years + TTM)
-    - balance_sheet (up to 13 years)
-    - cash_flows (up to 12 years, chronologically sorted)
-    - ratios_table (up to 12 years)
-    - shareholding pattern (up to 12 quarters)
-    - compounded_growth (Sales, Profit, Stock CAGR, ROE matching Screener 1:1)
-    Enforces a 7-day TTL and auto-invalidates if results_service has a newer filing.
-    """
-    clean_t = ticker.replace(".NS", "").replace(".BO", "").replace("-SM", "").strip().upper()
-    cache = _load_screener_cache()
-    if clean_t in cache and cache[clean_t].get("compounded_growth"):
-        entry = cache[clean_t]
-        entry_updated = entry.get("updated_at")
-        now = time.time()
-        is_stale = False
-        # 7-day TTL check
-        if entry_updated and (now - float(entry_updated) > 7 * 86400):
-            is_stale = True
-        # Check if newer filing exists in results_service
-        if not is_stale and entry_updated:
-            try:
-                import results_service
-                latest_filing = results_service.get_latest_filing_date_for_symbol(clean_t)
-                if latest_filing and latest_filing > float(entry_updated):
-                    is_stale = True
-            except Exception:
-                pass
-        if not is_stale:
-            return entry
-
-    headers = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"}
-    # Prioritize consolidated statements if available, then standalone
-    urls = [
-        f"https://www.screener.in/company/{clean_t}/consolidated/",
-        f"https://www.screener.in/company/{clean_t}/"
-    ]
-
-    # Search Screener search endpoint as resilient fallback if clean_t has a demerged/special URL slug
-    from market_data_engine import gateway_get
-    try:
-        sr = gateway_get(f"https://www.screener.in/api/company/search/?q={urllib.parse.quote(clean_t)}", headers=headers, timeout=5)
-        hits = sr.json() if (sr and sr.status_code == 200) else []
-        if not hits and company_name:
-            clean_name = re.sub(r'(?i)\b(ltd|limited|corp|corporation|inc)\b', '', company_name).strip()
-            sr2 = gateway_get(f"https://www.screener.in/api/company/search/?q={urllib.parse.quote(clean_name)}", headers=headers, timeout=5)
-            if sr2 and sr2.status_code == 200:
-                hits = sr2.json()
-        if hits and isinstance(hits, list) and len(hits) > 0:
-            rel_url = hits[0].get("url")
-            if rel_url:
-                full_url = f"https://www.screener.in{rel_url}"
-                if full_url not in urls:
-                    urls.append(full_url)
-    except Exception:
-        pass
-
-    for url in urls:
-        try:
-            r = gateway_get(url, headers=headers, timeout=6)
-            if not r or r.status_code != 200:
-                continue
-
-            soup = BeautifulSoup(r.text, "html.parser")
-            data = {}
-
-            # 1. Parse all primary financial tables
-            sec_map = [
-                ("quarters", "quarterly_results"),
-                ("profit-loss", "profit_and_loss"),
-                ("balance-sheet", "balance_sheet"),
-                ("cash-flow", "cash_flows"),
-                ("ratios", "ratios_table"),
-                ("shareholding", "shareholding")
-            ]
-            for sec_id, key in sec_map:
-                sec = soup.find("section", id=sec_id)
-                if not sec:
-                    continue
-                tbl = sec.find("table")
-                if not tbl:
-                    continue
-                thead = tbl.find("thead")
-                th_elems = thead.find_all("th") if thead else []
-                periods = [th.text.strip() for th in th_elems[1:] if th.text.strip() and th.text.strip() != "Raw PDF"]
-
-                tbody = tbl.find("tbody")
-                if not tbody:
-                    continue
-                rows = []
-                for tr in tbody.find_all("tr"):
-                    tds = tr.find_all(["td", "th"])
-                    if not tds:
-                        continue
-                    metric_raw = tds[0].text.strip()
-                    metric_clean = re.sub(r"[\+\s]+", " ", metric_raw).strip()
-                    if "Raw PDF" in metric_clean or "YoY" in metric_clean:
-                        continue
-                    vals = []
-                    raw_vals = []
-                    for td in tds[1:len(periods)+1]:
-                        txt = td.text.strip()
-                        vals.append(txt)
-                        raw_vals.append(safe_float(txt))
-
-                    is_hl = metric_clean in [
-                        "Sales", "Operating Profit", "Net Profit", "Revenue",
-                        "Total Assets", "Cash from Operating Activity", "ROCE %", "Promoters"
-                    ]
-                    is_bold = is_hl or "Total" in metric_clean
-                    rows.append({
-                        "metric": metric_clean,
-                        "name": metric_clean,
-                        "values": vals,
-                        "raw": raw_vals,
-                        "is_bold": is_bold,
-                        "is_highlight": is_hl
-                    })
-
-                if periods and rows:
-                    data[key] = ensure_chronological_statement({"periods": periods, "rows": rows})
-
-            # 2. Parse ranges-table for Compounded Growth
-            ranges = soup.find_all("table", class_="ranges-table")
-            compounded = {
-                "sales": {"10y": "-", "5y": "-", "3y": "-", "ttm": "-"},
-                "profit": {"10y": "-", "5y": "-", "3y": "-", "ttm": "-"},
-                "stock_cagr": {"10y": "-", "5y": "-", "3y": "-", "1y": "-"},
-                "roe": {"10y": "-", "5y": "-", "3y": "-", "last": "-"}
-            }
-            for tbl in ranges:
-                th = tbl.find("th")
-                title = th.text.strip().lower() if th else ""
-                k = None
-                if "sales" in title: k = "sales"
-                elif "profit" in title: k = "profit"
-                elif "stock" in title or "cagr" in title: k = "stock_cagr"
-                elif "roe" in title or "equity" in title: k = "roe"
-
-                if k:
-                    for tr in tbl.find_all("tr"):
-                        tds = tr.find_all("td")
-                        if len(tds) >= 2:
-                            plabel = tds[0].text.strip().lower()
-                            vstr = tds[1].text.strip()
-                            if "10" in plabel: compounded[k]["10y"] = vstr
-                            elif "5" in plabel: compounded[k]["5y"] = vstr
-                            elif "3" in plabel: compounded[k]["3y"] = vstr
-                            elif "ttm" in plabel: compounded[k]["ttm"] = vstr
-                            elif "1 year" in plabel or "1y" in plabel: compounded[k]["1y"] = vstr
-                            elif "last" in plabel: compounded[k]["last"] = vstr
-            data["compounded_growth"] = compounded
-
-            # 3. Shareholding slices for donut chart
-            if "shareholding" in data and data["shareholding"]["rows"]:
-                sh_rows = data["shareholding"]["rows"]
-                sh_periods = data["shareholding"]["periods"]
-                slices = []
-                color_map = {
-                    "promoters": "#2563eb",
-                    "fiis": "#10b981",
-                    "diis": "#8b5cf6",
-                    "government": "#64748b",
-                    "public": "#f59e0b",
-                    "others": "#ec4899"
-                }
-                for r in sh_rows:
-                    m_lower = r["metric"].lower()
-                    if m_lower in color_map and r["values"]:
-                        last_val_str = r["values"][-1].replace("%", "").strip()
-                        try:
-                            pct_val = float(last_val_str)
-                            if pct_val > 0:
-                                slices.append({
-                                    "label": r["metric"],
-                                    "percent": f"{pct_val:.2f}",
-                                    "color": color_map[m_lower]
-                                })
-                        except Exception:
-                            pass
-                data["shareholding"]["slices"] = slices
-                data["shareholding"]["quarters"] = sh_periods
-
-            if data and data.get("quarterly_results"):
-                _save_screener_cache_entry(clean_t, data)
-                return data
-
-        except Exception as e:
-            logger.debug(f"Screener scrape error for {clean_t} at {url}: {e}")
-
+    """Disabled: Screener.in scraping was removed for public distribution."""
     return None
 
+
 def fetch_screener_financials_fallback(ticker: str) -> Optional[Dict[str, Any]]:
-    """Legacy alias routing to full screener parser."""
-    return fetch_screener_financials_full(ticker)
+    """Disabled legacy alias; returns None without making Screener.in requests."""
+    return None
 
 def _load_sme_fundamentals() -> Dict[str, Any]:
     global _SME_FUNDAMENTALS_CACHE
@@ -1770,34 +1546,6 @@ def get_stock_details(symbol: str, force_refresh: bool = False) -> Dict[str, Any
         if "compounded_growth" in sme_data:
             compounded_growth = sme_data["compounded_growth"]
 
-    # Screener.in integration: fetch authentic 10-12 years financial statements and verified CAGR
-    screener_full = fetch_screener_financials_full(ticker, company_name=raw_name)
-    if screener_full:
-        if screener_full.get("quarterly_results") and (
-            not quarterly_results or not quarterly_results.get("periods") or
-            len(screener_full["quarterly_results"]["periods"]) >= len(quarterly_results.get("periods", [])) or
-            "sep 2026" in str(screener_full["quarterly_results"]["periods"][-1]).lower()
-        ):
-            quarterly_results = screener_full["quarterly_results"]
-
-        if screener_full.get("profit_and_loss") and len(screener_full["profit_and_loss"].get("periods", [])) >= len(profit_and_loss.get("periods", [])):
-            profit_and_loss = screener_full["profit_and_loss"]
-
-        if screener_full.get("balance_sheet") and len(screener_full["balance_sheet"].get("periods", [])) >= len(balance_sheet.get("periods", [])):
-            balance_sheet = screener_full["balance_sheet"]
-
-        if screener_full.get("cash_flows") and len(screener_full["cash_flows"].get("periods", [])) >= len(cash_flows.get("periods", [])):
-            cash_flows = screener_full["cash_flows"]
-
-        if screener_full.get("ratios_table") and len(screener_full["ratios_table"].get("periods", [])) >= len(ratios_table.get("periods", [])):
-            ratios_table = screener_full["ratios_table"]
-
-        if screener_full.get("shareholding"):
-            shareholding = screener_full["shareholding"]
-
-        if screener_full.get("compounded_growth"):
-            compounded_growth = screener_full["compounded_growth"]
-
     # Compute quarterly variation metrics if still None
     if (qtr_sales_var is None or qtr_profit_var is None) and quarterly_results and quarterly_results.get("rows"):
         try:
@@ -1853,6 +1601,7 @@ def get_stock_details(symbol: str, force_refresh: bool = False) -> Dict[str, Any
             "sector": sector,
             "industry": industry,
             "website": info.get("website") or (sme_data.get("website", "") if sme_data else ""),
+            "external_url": get_screener_external_url(norm_symbol),
             "description": info.get("longBusinessSummary") or (sme_data.get("description", "") if sme_data else ""),
             "city": info.get("city") or (sme_data.get("city", "") if sme_data else ""),
             "state": info.get("state") or (sme_data.get("state", "") if sme_data else ""),

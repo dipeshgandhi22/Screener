@@ -17,6 +17,7 @@ dist/
 *.app/
 *.zip
 *.spec
+!IndianStockTerminal.*.spec
 *.sublime-project
 *.sublime-workspace
 
@@ -35,6 +36,7 @@ dist/
 data/
 restore_points/
 *_cache.json
+screener_cache.json
 closing_breadth_*.json
 index_cache_*.json
 results_feed.json
