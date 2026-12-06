@@ -2884,12 +2884,15 @@ def get_recent_results_widgets(limit: int = 2000, force_refresh: bool = False) -
     global _IS_BACKGROUND_REFRESHING
     now = time.time()
 
-    # 1. Force refresh: execute rapid synchronous refresh immediately
+    # 1. Force refresh: execute rapid synchronous refresh immediately, then queue full background ingestion
     if force_refresh:
         with _RESULTS_LOCK:
             _RESULTS_CACHE["items"] = []
             _RESULTS_CACHE["time"] = 0
         items = refresh_results_sync(batch_size=15)
+        if not _IS_BACKGROUND_REFRESHING:
+            _IS_BACKGROUND_REFRESHING = True
+            threading.Thread(target=_refresh_results_worker, daemon=True).start()
         return items[:limit]
 
     # 2. Check in-memory cache (Instant < 5ms)
