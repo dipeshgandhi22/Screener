@@ -1,0 +1,141 @@
+name: Release Build (macOS arm64 & Windows x86_64)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (leave empty to run build verification only)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    name: Build macOS arm64 (.dmg)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies and PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Build macOS app bundle (arm64)
+        run: |
+          pyinstaller --noconfirm --clean IndianStockTerminal.mac.spec
+
+      - name: Verify executables and arm64 architecture
+        run: |
+          APP_MACOS_DIR="dist/Indian Stock Terminal.app/Contents/MacOS"
+          test -x "$APP_MACOS_DIR/IndianStockTerminal"
+          test -x "$APP_MACOS_DIR/IndianStockTerminal-mcp"
+          lipo -info "$APP_MACOS_DIR/IndianStockTerminal" | grep -q "arm64"
+          lipo -info "$APP_MACOS_DIR/IndianStockTerminal-mcp" | grep -q "arm64"
+
+      - name: Package .dmg via hdiutil
+        run: |
+          mkdir -p dmg_staging
+          cp -R "dist/Indian Stock Terminal.app" dmg_staging/
+          ln -s /Applications dmg_staging/Applications
+          hdiutil create \
+            -volname "Indian Stock Terminal" \
+            -srcfolder dmg_staging \
+            -ov -format UDZO \
+            "dist/IndianStockTerminal-macOS-arm64.dmg"
+
+      - name: Upload macOS DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64-dmg
+          path: dist/IndianStockTerminal-macOS-arm64.dmg
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows x86_64 (Setup.exe)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies and PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Build Windows executables
+        run: |
+          pyinstaller --noconfirm --clean IndianStockTerminal.win.spec
+
+      - name: Verify Windows executables
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "dist\IndianStockTerminal\IndianStockTerminal.exe")) {
+            throw "Missing IndianStockTerminal.exe"
+          }
+          if (-not (Test-Path "dist\IndianStockTerminal\IndianStockTerminal-mcp.exe")) {
+            throw "Missing IndianStockTerminal-mcp.exe"
+          }
+
+      - name: Compile Inno Setup installer
+        shell: pwsh
+        run: |
+          $appVersion = (Get-Content VERSION -Raw).Trim()
+          $isccCmd = Get-Command iscc -ErrorAction SilentlyContinue
+          if ($isccCmd) {
+            $isccPath = $isccCmd.Source
+          } elseif (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe") {
+            $isccPath = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          } else {
+            choco install innosetup -y --no-progress
+            $isccPath = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          & $isccPath "/DMyAppVersion=$appVersion" installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "dist\IndianStockTerminal-Setup.exe")) {
+            throw "Missing dist\IndianStockTerminal-Setup.exe"
+          }
+
+      - name: Upload Windows Setup.exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-setup-exe
+          path: dist/IndianStockTerminal-Setup.exe
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [build-macos, build-windows]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create GitHub Release and upload installers
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.tag }}
+          generate_release_notes: true
+          files: |
+            release-assets/IndianStockTerminal-macOS-arm64.dmg
+            release-assets/IndianStockTerminal-Setup.exe
