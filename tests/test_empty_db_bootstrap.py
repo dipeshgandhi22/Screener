@@ -108,13 +108,67 @@ def test_bootstrap_status_and_first_launch_bootstrap(tmp_path, monkeypatch):
     assert set(["state", "progress", "message"]).issubset(status.keys())
     assert status["state"] in ("idle", "running", "ready", "error")
 
-    with patch.object(sync_pipeline, "sync_masters", return_value=10), \
-         patch.object(sync_pipeline, "sync_eod", return_value=20), \
-         patch.object(sync_pipeline, "sync_fundamentals", return_value=5):
+    def _populate_masters():
+        with db.get_db_connection() as conn:
+            conn.execute(
+                "INSERT INTO symbols (symbol, company_name, segment, is_active, updated_at) VALUES ('RELIANCE', 'Reliance', 'MAINBOARD', 1, '2026-01-01')"
+            )
+            conn.commit()
+        return 1
+
+    def _populate_eod():
+        with market_data_engine.get_db_connection() as mconn:
+            mconn.execute(
+                "INSERT INTO daily_bars (symbol, bar_date, close) VALUES ('RELIANCE', '2026-01-01', 2500.0)"
+            )
+            mconn.commit()
+        return 1
+
+    with patch.object(sync_pipeline, "sync_masters", side_effect=_populate_masters), \
+         patch.object(sync_pipeline, "sync_eod", side_effect=_populate_eod), \
+         patch.object(sync_pipeline, "sync_fundamentals", return_value=1):
         final_status = sync_pipeline.run_first_launch_bootstrap(force=True)
 
     assert final_status["state"] == "ready"
     assert final_status["progress"] == 100
+
+
+def test_offline_bootstrap_sets_error_when_db_remains_empty(tmp_path, monkeypatch):
+    monkeypatch.setenv("IST_DATA_DIR", str(tmp_path))
+    _, db, market_data_engine, sync_pipeline, *_ = _reload_core_modules()
+
+    db.init_db()
+    market_data_engine.init_db()
+
+    with patch.object(sync_pipeline, "sync_masters", return_value=0), \
+         patch.object(sync_pipeline, "sync_eod", return_value=0), \
+         patch.object(sync_pipeline, "sync_fundamentals", return_value=0):
+        final_status = sync_pipeline.run_first_launch_bootstrap(force=True)
+
+    assert final_status["state"] == "error"
+    assert "offline" in final_status["message"].lower() or "failed" in final_status["message"].lower()
+
+
+def test_start_bootstrap_async_sets_running_immediately(tmp_path, monkeypatch):
+    import threading
+    monkeypatch.setenv("IST_DATA_DIR", str(tmp_path))
+    _, db, market_data_engine, sync_pipeline, *_ = _reload_core_modules()
+
+    db.init_db()
+    market_data_engine.init_db()
+
+    gate = threading.Event()
+
+    def _slow_steps():
+        gate.wait(timeout=2.0)
+        return sync_pipeline.get_bootstrap_status()
+
+    with patch.object(sync_pipeline, "_execute_bootstrap_steps", side_effect=_slow_steps):
+        started = sync_pipeline.start_bootstrap_async(force=True)
+        assert started is True
+        assert sync_pipeline.get_bootstrap_status()["state"] == "running"
+        assert sync_pipeline.start_bootstrap_async(force=True) is False
+        gate.set()
 
 
 def test_lifespan_and_system_bootstrap_endpoints(tmp_path, monkeypatch):

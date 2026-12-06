@@ -389,6 +389,29 @@ def is_database_empty() -> bool:
     return sym_cnt == 0 or bar_cnt == 0
 
 
+def _execute_bootstrap_steps() -> Dict[str, Any]:
+    """Executes bootstrap sync stages and updates status to ready or error."""
+    try:
+        sync_masters()
+        _set_bootstrap_status("running", 35, "Fetching EOD market bars and breadth...")
+        sync_eod()
+        _set_bootstrap_status("running", 75, "Syncing fundamentals and technical snapshots...")
+        sync_fundamentals()
+        if is_database_empty():
+            _set_bootstrap_status(
+                "error",
+                75,
+                "Initial market data sync failed or offline. Please retry when online.",
+            )
+        else:
+            _set_bootstrap_status("ready", 100, "Initial market data bootstrap complete.")
+    except Exception as ex:
+        logger.error(f"run_first_launch_bootstrap failed: {ex}")
+        _set_bootstrap_status("error", _BOOTSTRAP_STATUS.get("progress", 0), str(ex))
+
+    return get_bootstrap_status()
+
+
 def run_first_launch_bootstrap(force: bool = False) -> Dict[str, Any]:
     """Runs initial market data bootstrap (masters -> EOD bars -> fundamentals)."""
     with _BOOTSTRAP_LOCK:
@@ -403,18 +426,7 @@ def run_first_launch_bootstrap(force: bool = False) -> Dict[str, Any]:
         _BOOTSTRAP_STATUS["progress"] = 5
         _BOOTSTRAP_STATUS["message"] = "Seeding equity masters and index constituents..."
 
-    try:
-        sync_masters()
-        _set_bootstrap_status("running", 35, "Fetching EOD market bars and breadth...")
-        sync_eod()
-        _set_bootstrap_status("running", 75, "Syncing fundamentals and technical snapshots...")
-        sync_fundamentals()
-        _set_bootstrap_status("ready", 100, "Initial market data bootstrap complete.")
-    except Exception as ex:
-        logger.error(f"run_first_launch_bootstrap failed: {ex}")
-        _set_bootstrap_status("error", _BOOTSTRAP_STATUS.get("progress", 0), str(ex))
-
-    return get_bootstrap_status()
+    return _execute_bootstrap_steps()
 
 
 def start_bootstrap_async(force: bool = False) -> bool:
@@ -422,10 +434,17 @@ def start_bootstrap_async(force: bool = False) -> bool:
     with _BOOTSTRAP_LOCK:
         if _BOOTSTRAP_STATUS["state"] == "running":
             return False
+        if not force and not is_database_empty():
+            _BOOTSTRAP_STATUS["state"] = "ready"
+            _BOOTSTRAP_STATUS["progress"] = 100
+            _BOOTSTRAP_STATUS["message"] = "Market database already populated."
+            return False
+        _BOOTSTRAP_STATUS["state"] = "running"
+        _BOOTSTRAP_STATUS["progress"] = 5
+        _BOOTSTRAP_STATUS["message"] = "Starting initial market data sync..."
 
     t = threading.Thread(
-        target=run_first_launch_bootstrap,
-        kwargs={"force": force},
+        target=_execute_bootstrap_steps,
         daemon=True,
         name="first-launch-bootstrap",
     )

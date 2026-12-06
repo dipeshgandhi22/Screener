@@ -131,12 +131,16 @@ async def _realtime_market_loop():
 
     # Initial snapshot warmup & market data reconciliation if behind
     try:
-        import market_data_engine
-        last_sync = market_data_engine.get_last_synced_trading_date()
-        expected = market_data_engine.get_latest_expected_trading_date()
-        if not last_sync or last_sync < expected:
-            logger.info(f"Startup reconciliation needed: {last_sync} < {expected}")
-            await loop.run_in_executor(None, market_data_engine.reconcile_market_data_if_needed)
+        import sync_pipeline
+        if sync_pipeline.get_bootstrap_status().get("state") == "running":
+            logger.info("Skipping startup reconciliation while first-run bootstrap is running.")
+        else:
+            import market_data_engine
+            last_sync = market_data_engine.get_last_synced_trading_date()
+            expected = market_data_engine.get_latest_expected_trading_date()
+            if not last_sync or last_sync < expected:
+                logger.info(f"Startup reconciliation needed: {last_sync} < {expected}")
+                await loop.run_in_executor(None, market_data_engine.reconcile_market_data_if_needed)
     except Exception as e:
         logger.debug(f"Initial market data reconciliation: {e}")
 
@@ -169,8 +173,10 @@ async def _realtime_market_loop():
                     logger.info("Executing EOD reconciliation pass (post-16:00 IST).")
                     await loop.run_in_executor(None, refresh_exchange_universe_snapshot)
                     try:
-                        import market_data_engine
-                        await loop.run_in_executor(None, market_data_engine.reconcile_market_data_if_needed)
+                        import sync_pipeline
+                        if sync_pipeline.get_bootstrap_status().get("state") != "running":
+                            import market_data_engine
+                            await loop.run_in_executor(None, market_data_engine.reconcile_market_data_if_needed)
                     except Exception as e:
                         logger.debug(f"EOD market data reconciliation: {e}")
                     try:
