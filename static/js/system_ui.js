@@ -142,7 +142,13 @@
         auto_check_updates: autoCheck,
       });
       hideModal("systemDisclaimerModal");
-      if (autoCheck && !currentUpdateInfo) {
+      const updateAutoToggle = $("updateAutoCheckToggle");
+      if (updateAutoToggle) {
+        updateAutoToggle.checked = autoCheck;
+      }
+      if (!autoCheck) {
+        hideModal("systemUpdateBanner");
+      } else if (!currentUpdateInfo) {
         checkForUpdates();
       }
     } catch (err) {
@@ -495,7 +501,9 @@
     refreshIcons();
     await initPrefsAndDisclaimer();
     pollBootstrapStatus();
-    checkForUpdates();
+    if (currentPrefs.disclaimer_accepted) {
+      checkForUpdates();
+    }
     checkRecentCrashIndicator();
   }
 
