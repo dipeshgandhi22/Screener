@@ -24,6 +24,27 @@ import main
 
 _SERVER_INSTANCE: Optional[uvicorn.Server] = None
 _ACTIVE_LOCK_PATH: Optional[Path] = None
+_WIN_KERNEL32 = None
+
+
+def _get_win32_kernel32():
+    """Return a typed kernel32 WinDLL instance with last-error capture."""
+    global _WIN_KERNEL32
+    if _WIN_KERNEL32 is None:
+        from ctypes import wintypes
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        k32.OpenProcess.restype = wintypes.HANDLE
+        k32.GetExitCodeProcess.argtypes = [
+            wintypes.HANDLE,
+            ctypes.POINTER(wintypes.DWORD),
+        ]
+        k32.GetExitCodeProcess.restype = wintypes.BOOL
+        k32.CloseHandle.argtypes = [wintypes.HANDLE]
+        k32.CloseHandle.restype = wintypes.BOOL
+        _WIN_KERNEL32 = k32
+    return _WIN_KERNEL32
 
 
 def find_available_port(start_port: int = 8000, max_attempts: int = 50) -> int:
@@ -43,15 +64,17 @@ def _is_pid_alive(pid: int) -> bool:
     if pid <= 0:
         return False
     if sys.platform == "win32":
+        from ctypes import wintypes
+
         process_query_limited = 0x1000
         still_active = 259
         error_access_denied = 5
-        kernel32 = ctypes.windll.kernel32
+        kernel32 = _get_win32_kernel32()
         handle = kernel32.OpenProcess(process_query_limited, False, pid)
         if not handle:
-            return kernel32.GetLastError() == error_access_denied
+            return ctypes.get_last_error() == error_access_denied
         try:
-            exit_code = ctypes.c_ulong()
+            exit_code = wintypes.DWORD()
             if kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
                 return exit_code.value == still_active
             return False
@@ -158,9 +181,7 @@ def _auto_open_browser(port: int) -> None:
 
 
 def _shutdown_app() -> None:
-    """Stop uvicorn cleanly, remove the lockfile, and force-exit if threads linger."""
-    if _ACTIVE_LOCK_PATH is not None:
-        release_lock(_ACTIVE_LOCK_PATH)
+    """Stop uvicorn cleanly, then remove the lockfile right before force-exiting."""
     if _SERVER_INSTANCE is not None:
         _SERVER_INSTANCE.should_exit = True
     time.sleep(1.0)

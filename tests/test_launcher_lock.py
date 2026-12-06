@@ -88,3 +88,102 @@ def test_shutdown_endpoint_triggers_callback(tmp_path, monkeypatch):
     assert resp.status_code == 200
     assert resp.json() == {"status": "shutting_down"}
     assert triggered.wait(timeout=2.0)
+
+
+def test_shutdown_app_keeps_lock_until_teardown_finishes(tmp_path, monkeypatch):
+    import run
+    import time
+
+    lock = tmp_path / "server.lock"
+    assert run.acquire_or_open_existing(lock, 8000, open_browser=False) is True
+
+    class FakeServer:
+        should_exit = False
+
+    fake_server = FakeServer()
+    monkeypatch.setattr(run, "_ACTIVE_LOCK_PATH", lock)
+    monkeypatch.setattr(run, "_SERVER_INSTANCE", fake_server)
+
+    events = []
+
+    def fake_sleep(secs):
+        events.append(("sleep", lock.exists(), fake_server.should_exit, secs))
+
+    def fake_exit(code):
+        events.append(("exit", lock.exists(), code))
+
+    monkeypatch.setattr(time, "sleep", fake_sleep)
+    monkeypatch.setattr(os, "_exit", fake_exit)
+
+    run._shutdown_app()
+
+    assert events == [
+        ("sleep", True, True, 1.0),
+        ("exit", False, 0),
+    ]
+
+
+def test_win32_is_pid_alive_uses_typed_windll_and_get_last_error(monkeypatch):
+    import ctypes
+    from ctypes import wintypes
+    import sys
+    import run
+
+    class FakeFn:
+        def __init__(self, impl):
+            self.impl = impl
+            self.argtypes = None
+            self.restype = None
+
+        def __call__(self, *args):
+            return self.impl(*args)
+
+    class FakeKernel32:
+        def __init__(self):
+            self.OpenProcess = FakeFn(self._open_process)
+            self.GetExitCodeProcess = FakeFn(self._get_exit_code)
+            self.CloseHandle = FakeFn(lambda h: 1)
+            self.mode = "alive"
+
+        def _open_process(self, access, inherit, pid):
+            if self.mode in ("denied", "missing"):
+                return 0
+            return 0x123456789ABCDEF0
+
+        def _get_exit_code(self, handle, exit_code_ptr):
+            code = 259 if self.mode == "alive" else 0
+            ctypes.cast(exit_code_ptr, ctypes.POINTER(wintypes.DWORD))[0] = code
+            return 1
+
+    fake_k32 = FakeKernel32()
+    windll_calls = []
+
+    def fake_windll(name, use_last_error=False):
+        windll_calls.append((name, use_last_error))
+        return fake_k32
+
+    last_error = {"val": 0}
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(run, "_WIN_KERNEL32", None)
+    monkeypatch.setattr(ctypes, "WinDLL", fake_windll, raising=False)
+    monkeypatch.setattr(ctypes, "get_last_error", lambda: last_error["val"], raising=False)
+
+    assert run._is_pid_alive(4242) is True
+    assert windll_calls == [("kernel32", True)]
+    assert fake_k32.OpenProcess.restype is wintypes.HANDLE
+    assert fake_k32.OpenProcess.argtypes == [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    assert fake_k32.GetExitCodeProcess.argtypes == [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    assert fake_k32.GetExitCodeProcess.restype is wintypes.BOOL
+    assert fake_k32.CloseHandle.argtypes == [wintypes.HANDLE]
+    assert fake_k32.CloseHandle.restype is wintypes.BOOL
+
+    fake_k32.mode = "exited"
+    assert run._is_pid_alive(4242) is False
+
+    fake_k32.mode = "denied"
+    last_error["val"] = 5
+    assert run._is_pid_alive(4242) is True
+
+    fake_k32.mode = "missing"
+    last_error["val"] = 87
+    assert run._is_pid_alive(4242) is False
