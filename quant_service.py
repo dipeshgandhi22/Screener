@@ -115,7 +115,10 @@ def compute_quant_matrix(stock_data: Dict[str, Any]) -> Dict[str, Any]:
     reserves_series = _get_metric_series(bs, "Reserves")
     equity_series = _get_metric_series(bs, "Equity Capital")
 
-    cfo_series = _get_metric_series(cf, "Cash from Operating Activity")
+    cfo_series = (
+        _get_metric_series(cf, "Operating Cash Flow")
+        or _get_metric_series(cf, "Cash from Operating Activity")
+    )
     fcf_series = _get_metric_series(cf, "Free Cash Flow")
 
     curr_sales = sales_series[-1] if sales_series else (mcap_cr * 0.8)

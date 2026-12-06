@@ -163,12 +163,12 @@ def clean_date_label(col) -> str:
         return str(col)[:10]
 
 
-def extract_series_value(series: Optional[pd.Series], idx: int) -> Optional[float]:
-    """Extracts a numeric float value from a series at position idx."""
-    if series is None or idx >= len(series):
-        return None
-    val = series.iloc[idx]
-    if pd.isna(val):
+def _clean_series_float(val: Any) -> Optional[float]:
+    """Converts a scalar (or single-element Series from duplicate labels) to finite float or None."""
+    if isinstance(val, pd.Series):
+        non_null = val.dropna()
+        val = non_null.iloc[0] if not non_null.empty else None
+    if val is None or pd.isna(val):
         return None
     try:
         f = float(val)
@@ -177,6 +177,20 @@ def extract_series_value(series: Optional[pd.Series], idx: int) -> Optional[floa
         return f
     except Exception:
         return None
+
+
+def extract_series_value(series: Optional[pd.Series], idx: int) -> Optional[float]:
+    """Extracts a numeric float value from a series at position idx."""
+    if series is None or idx >= len(series):
+        return None
+    return _clean_series_float(series.iloc[idx])
+
+
+def extract_series_value_by_col(series: Optional[pd.Series], col: Any) -> Optional[float]:
+    """Extracts a numeric float value from a series by column label."""
+    if series is None or col is None or col not in series.index:
+        return None
+    return _clean_series_float(series.loc[col])
 
 
 def get_first_matching_series(df: pd.DataFrame, possible_keys: List[str]) -> Optional[pd.Series]:
@@ -1417,8 +1431,29 @@ def get_stock_details(symbol: str, force_refresh: bool = False) -> Dict[str, Any
     ratios_periods = []
     ratios_rows = []
     if fin is not None and not fin.empty and bs is not None and not bs.empty:
-        common_cols = [c for c in fin.columns if c in bs.columns]
-        ratios_periods = [clean_date_label(c) for c in common_cols]
+        def _col_sort_key(c: Any):
+            try:
+                ts = pd.to_datetime(c)
+                if pd.notna(ts):
+                    return (0, ts.timestamp())
+            except Exception:
+                pass
+            return (1, str(c))
+
+        bs_by_label = {}
+        for bc in bs.columns:
+            bs_by_label.setdefault(clean_date_label(bc), bc)
+
+        col_pairs = []
+        for fc in sorted(list(fin.columns), key=_col_sort_key):
+            if fc in bs.columns:
+                col_pairs.append((fc, fc))
+            else:
+                lbl = clean_date_label(fc)
+                if lbl in bs_by_label:
+                    col_pairs.append((fc, bs_by_label[lbl]))
+
+        ratios_periods = [clean_date_label(fc) for fc, _ in col_pairs]
 
         roce_vals = []
         roe_vals = []
@@ -1438,43 +1473,43 @@ def get_stock_details(symbol: str, force_refresh: bool = False) -> Dict[str, Any
         inv_series = get_first_matching_series(bs, ["Inventory", "Finished Goods"])
         wc_series = get_first_matching_series(bs, ["Working Capital"])
 
-        for i in range(len(common_cols)):
+        for fin_col, bs_col in col_pairs:
             # ROCE
-            e = extract_series_value(ebit_series, i)
-            a = extract_series_value(assets_series, i)
-            l = extract_series_value(liab_series, i)
-            if e and a and l and (a - l) > 0:
+            e = extract_series_value_by_col(ebit_series, fin_col)
+            a = extract_series_value_by_col(assets_series, bs_col)
+            l = extract_series_value_by_col(liab_series, bs_col)
+            if e is not None and a is not None and l is not None and (a - l) > 0:
                 roce_vals.append(f"{(e / (a - l)) * 100:.1f}%")
             else:
                 roce_vals.append("-")
 
             # ROE
-            n = extract_series_value(ni_series, i)
-            eq_val = extract_series_value(eq_series, i)
-            if n and eq_val and eq_val > 0:
+            n = extract_series_value_by_col(ni_series, fin_col)
+            eq_val = extract_series_value_by_col(eq_series, bs_col)
+            if n is not None and eq_val is not None and eq_val > 0:
                 roe_vals.append(f"{(n / eq_val) * 100:.1f}%")
             else:
                 roe_vals.append("-")
 
             # Debtor Days
-            rev = extract_series_value(rev_series, i)
-            ar = extract_series_value(ar_series, i)
-            if rev and ar and rev > 0:
+            rev = extract_series_value_by_col(rev_series, fin_col)
+            ar = extract_series_value_by_col(ar_series, bs_col)
+            if rev is not None and ar is not None and rev > 0:
                 debtor_days_vals.append(format_indian_num((ar / rev) * 365, decimals=0))
             else:
                 debtor_days_vals.append("-")
 
             # Inventory Days
-            cogs = extract_series_value(cogs_series, i)
-            inv = extract_series_value(inv_series, i)
-            if cogs and inv and cogs > 0:
+            cogs = extract_series_value_by_col(cogs_series, fin_col)
+            inv = extract_series_value_by_col(inv_series, bs_col)
+            if cogs is not None and inv is not None and cogs > 0:
                 inv_days_vals.append(format_indian_num((inv / cogs) * 365, decimals=0))
             else:
                 inv_days_vals.append("-")
 
             # Working Capital Days
-            wc = extract_series_value(wc_series, i)
-            if rev and wc and rev > 0:
+            wc = extract_series_value_by_col(wc_series, bs_col)
+            if rev is not None and wc is not None and rev > 0:
                 wc_days_vals.append(format_indian_num((wc / rev) * 365, decimals=0))
             else:
                 wc_days_vals.append("-")

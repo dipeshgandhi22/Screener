@@ -349,6 +349,7 @@ def get_stock_valuation_summary(clean_sym: str, stock_detail: Optional[Dict[str,
     - Automatically adjusts annualization factor (2x for Half-Yearly H1 vs 4x for Quarterly)
     """
     clean_sym = clean_sym.replace(".NS", "").replace(".BO", "").strip().upper()
+    annual_mult = 2.0 if is_half_yearly else 4.0
 
     # 1. Live SSOT canonical quote resolution
     live_cmp = None
@@ -464,7 +465,6 @@ def get_stock_valuation_summary(clean_sym: str, stock_detail: Optional[Dict[str,
             except Exception:
                 pass
 
-        annual_mult = 2.0 if is_half_yearly else 4.0
         if cmp and float(cmp) > 0:
             if post_pe is None and eps_val and eps_val > 0:
                 post_pe = round(float(cmp) / (eps_val * annual_mult), 1)
@@ -1160,6 +1160,111 @@ def normalize_result_dates(item: Dict[str, Any]) -> Dict[str, Any]:
     return item
 
 
+_CORE_VALUATION_FIELDS = (
+    "cmp", "market_cap_cr", "post_pe", "pre_pe",
+    "roe", "roce", "cfo", "cfo_to_pat", "debt_to_equity", "price_to_book",
+)
+
+
+def _is_missing_valuation_field(val: Any) -> bool:
+    return val is None or val == "" or val == "-"
+
+
+def _format_valuation_fields(val: Dict[str, Any]) -> Dict[str, Any]:
+    """Populates missing formatted display strings from numeric valuation metrics."""
+    mcap_cr = val.get("market_cap_cr") if val.get("market_cap_cr") is not None else val.get("mcap_cr")
+    if mcap_cr is None and val.get("market_cap"):
+        try:
+            raw_mcap = float(val["market_cap"])
+            mcap_cr = round(raw_mcap / 1e7, 1) if raw_mcap > 1e9 else round(raw_mcap, 1)
+        except Exception:
+            mcap_cr = None
+    if mcap_cr and _is_missing_valuation_field(val.get("market_cap_formatted")):
+        val["market_cap_formatted"] = f"₹ {int(round(float(mcap_cr))):,} Cr"
+    if mcap_cr and _is_missing_valuation_field(val.get("mcap_formatted")):
+        val["mcap_formatted"] = val.get("market_cap_formatted")
+
+    cmp_val = val.get("cmp")
+    if cmp_val is not None and _is_missing_valuation_field(val.get("cmp_formatted")):
+        val["cmp_formatted"] = f"₹{float(cmp_val):,.2f}"
+    day_pct = val.get("day_pct")
+    if day_pct is not None and _is_missing_valuation_field(val.get("day_pct_formatted")):
+        val["day_pct_formatted"] = f"{float(day_pct):+.2f}%"
+
+    pre_pe = val.get("pre_pe")
+    if pre_pe is not None and _is_missing_valuation_field(val.get("pre_pe_formatted")):
+        val["pre_pe_formatted"] = f"{float(pre_pe):.1f}x"
+    pe = val.get("post_pe") if val.get("post_pe") is not None else val.get("pe")
+    if pe is not None and _is_missing_valuation_field(val.get("post_pe_formatted")):
+        val["post_pe_formatted"] = f"{float(pe):.1f}x"
+    pe_chg = val.get("pe_change")
+    if pe_chg is not None:
+        if _is_missing_valuation_field(val.get("pe_change_formatted")):
+            val["pe_change_formatted"] = f"{float(pe_chg):+.1f}x"
+        if _is_missing_valuation_field(val.get("pe_badge")):
+            val["pe_badge"] = "Contraction" if float(pe_chg) < 0 else ("Expansion" if float(pe_chg) > 0 else "Neutral")
+        if val.get("is_pe_contracted") is None:
+            val["is_pe_contracted"] = float(pe_chg) < 0
+
+    pb = val.get("price_to_book") if val.get("price_to_book") is not None else val.get("pb")
+    if pb is not None and _is_missing_valuation_field(val.get("price_to_book_formatted")):
+        val["price_to_book_formatted"] = f"{float(pb):.1f}x"
+    roe = val.get("roe")
+    if roe is not None and _is_missing_valuation_field(val.get("roe_formatted")):
+        val["roe_formatted"] = f"{float(roe):.1f}%"
+    roce = val.get("roce")
+    if roce is not None and _is_missing_valuation_field(val.get("roce_formatted")):
+        val["roce_formatted"] = f"{float(roce):.1f}%"
+    de = val.get("debt_to_equity")
+    if de is not None and _is_missing_valuation_field(val.get("debt_to_equity_formatted")):
+        val["debt_to_equity_formatted"] = f"{float(de):.2f}"
+    cfo = val.get("cfo")
+    if cfo is not None and _is_missing_valuation_field(val.get("cfo_formatted")):
+        val["cfo_formatted"] = f"₹ {float(cfo):,.0f} Cr"
+    cfo_to_pat = val.get("cfo_to_pat")
+    if cfo_to_pat is not None and _is_missing_valuation_field(val.get("cfo_to_pat_formatted")):
+        val["cfo_to_pat_formatted"] = f"{float(cfo_to_pat):.1f}x"
+    return val
+
+
+def _ensure_widget_valuation(it: Dict[str, Any], is_half_yearly: bool = False) -> Dict[str, Any]:
+    """Populates valuation when absent or fills only missing fields without overwriting existing ratios."""
+    existing = it.get("valuation")
+    if not isinstance(existing, dict) or not existing:
+        val = get_stock_valuation_summary(
+            it.get("symbol", ""),
+            widget_highlights=it.get("highlights"),
+            is_half_yearly=is_half_yearly,
+        )
+        it["valuation"] = _format_valuation_fields(val) if isinstance(val, dict) else val
+        return it["valuation"]
+
+    has_missing = any(_is_missing_valuation_field(existing.get(k)) for k in _CORE_VALUATION_FIELDS)
+    if has_missing:
+        fallback = get_stock_valuation_summary(
+            it.get("symbol", ""),
+            widget_highlights=it.get("highlights"),
+            is_half_yearly=is_half_yearly,
+        )
+        if isinstance(fallback, dict):
+            for k, v in fallback.items():
+                if k == "pe_badge":
+                    if (
+                        existing.get("pe_change") is None
+                        and existing.get("pe_badge") in (None, "", "-", "Neutral")
+                        and not _is_missing_valuation_field(v)
+                    ):
+                        existing[k] = v
+                elif _is_missing_valuation_field(existing.get(k)) and not _is_missing_valuation_field(v):
+                    existing[k] = v
+            _format_valuation_fields(existing)
+            for k, v in fallback.items():
+                existing.setdefault(k, v)
+            return existing
+
+    return _format_valuation_fields(existing)
+
+
 def normalize_result_widget(it: Dict[str, Any]) -> Dict[str, Any]:
     """
     Guarantees strict schema compliance for all quarterly results widgets:
@@ -1322,32 +1427,8 @@ def normalize_result_widget(it: Dict[str, Any]) -> Dict[str, Any]:
             if is_qoq and isinstance(study_obj.get("score"), (int, float)):
                 study_obj["score"] = min(100, int(study_obj["score"]) + 5)
 
-    # 3. Valuation Normalization - always resolve live canonical valuation
-    val = get_stock_valuation_summary(it.get("symbol", ""), widget_highlights=it.get("highlights"), is_half_yearly=is_half_yearly)
-    it["valuation"] = val
-
-    if isinstance(val, dict):
-        mcap = val.get("market_cap") or val.get("mcap_cr")
-        if mcap and not val.get("market_cap_formatted"):
-            val["market_cap_formatted"] = f"₹ {int(round(float(mcap))):,} Cr"
-        pe = val.get("post_pe") or val.get("pe")
-        if pe is not None and not val.get("post_pe_formatted"):
-            val["post_pe_formatted"] = f"{float(pe):.1f}x"
-        pb = val.get("price_to_book") or val.get("pb")
-        if pb is not None and not val.get("price_to_book_formatted"):
-            val["price_to_book_formatted"] = f"{float(pb):.1f}x"
-        roe = val.get("roe")
-        if roe is not None and not val.get("roe_formatted"):
-            val["roe_formatted"] = f"{float(roe):.1f}%"
-        roce = val.get("roce")
-        if roce is not None and not val.get("roce_formatted"):
-            val["roce_formatted"] = f"{float(roce):.1f}%"
-        de = val.get("debt_to_equity")
-        if de is not None and not val.get("debt_to_equity_formatted"):
-            val["debt_to_equity_formatted"] = f"{float(de):.2f}"
-        cfo = val.get("cfo")
-        if cfo is not None and not val.get("cfo_formatted"):
-            val["cfo_formatted"] = f"₹ {float(cfo):,.0f} Cr"
+    # 3. Valuation Normalization - fill missing valuation fields without overwriting populated ratios
+    _ensure_widget_valuation(it, is_half_yearly=is_half_yearly)
 
     # 4. Study Metrics
     if not it.get("study") or not isinstance(it.get("study"), dict) or not it["study"].get("score_breakdown"):
@@ -2283,13 +2364,7 @@ def load_persisted_results() -> List[Dict[str, Any]]:
                         if not it.get("study") or not it.get("pead") or "pead_alignment" not in (it.get("study") or {}).get("score_breakdown", {}) or "is_half_yearly" not in it:
                             it = normalize_result_widget(it)
                         else:
-                            val_cur = it.get("valuation") or {}
-                            if not val_cur.get("market_cap_cr") or val_cur.get("roe") is None or val_cur.get("price_to_book") is None:
-                                it["valuation"] = get_stock_valuation_summary(
-                                    it.get("symbol", ""),
-                                    widget_highlights=it.get("highlights"),
-                                    is_half_yearly=bool(it.get("is_half_yearly"))
-                                )
+                            _ensure_widget_valuation(it, is_half_yearly=bool(it.get("is_half_yearly")))
                         val = it.get("valuation") or {}
                         if val:
                             if val.get("cmp"): it["cmp"] = val["cmp"]
@@ -2405,6 +2480,40 @@ def to_fy_quarter(label: str) -> str:
     return label
 
 
+def _parse_period_year_month(period_label: Any) -> Optional[int]:
+    """Parses period labels like 'Sep 2025', 'Sep 2025 (H1 FY26)', '2025-09-30', or 'Q2 FY26' to total months."""
+    if not period_label:
+        return None
+    s = str(period_label).strip()
+    month_map = {
+        "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
+        "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,
+    }
+    m = re.search(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s\-]+(\d{4})\b", s, re.I)
+    if m:
+        mon = month_map[m.group(1)[:3].lower()]
+        yr = int(m.group(2))
+        return yr * 12 + mon
+    m_iso = re.search(r"\b(\d{4})-(\d{2})(?:-\d{2})?\b", s)
+    if m_iso:
+        yr, mon = int(m_iso.group(1)), int(m_iso.group(2))
+        if 1 <= mon <= 12:
+            return yr * 12 + mon
+    m_fq = re.search(r"\bQ([1-4])\s*FY\s*(\d{2,4})\b", s, re.I)
+    if m_fq:
+        q_num = int(m_fq.group(1))
+        fy_raw = int(m_fq.group(2))
+        fy = fy_raw if fy_raw >= 1000 else 2000 + fy_raw
+        if q_num == 1:
+            return (fy - 1) * 12 + 6
+        if q_num == 2:
+            return (fy - 1) * 12 + 9
+        if q_num == 3:
+            return (fy - 1) * 12 + 12
+        return fy * 12 + 3
+    return None
+
+
 def extract_widget_for_stock(symbol: str, filing_meta: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
     """
     Constructs a complete, deterministic quarterly results highlight widget for a stock.
@@ -2469,12 +2578,10 @@ def extract_widget_for_stock(symbol: str, filing_meta: Optional[Dict[str, Any]] 
     if not q or not q.get("periods"):
         return None
     periods = q.get("periods", [])
-    if len(periods) < 4:
+    if len(periods) < 2:
         return None
 
-    curr_p = periods[-1]
-    prior_p = periods[-2] if len(periods) >= 2 else periods[-1]
-    yoy_p = periods[-5] if len(periods) >= 5 else (periods[0] if len(periods) >= 2 else periods[-1])
+    curr_idx = len(periods) - 1
 
     # Dynamically match reporting period to actual filing date if available
     filing_d_str = str((filing_meta or {}).get("dateTime") or (filing_meta or {}).get("iso") or (filing_meta or {}).get("filing_date_iso") or (filing_meta or {}).get("date") or (filing_meta or {}).get("filing_date") or "")
@@ -2486,6 +2593,7 @@ def extract_widget_for_stock(symbol: str, filing_meta: Optional[Dict[str, Any]] 
             break
         except Exception:
             pass
+    exp_quarter = exp_prior = exp_yoy = None
     if f_month and f_year:
         if f_month in [10, 11, 12]:
             exp_quarter = f"Sep {f_year}"
@@ -2505,13 +2613,51 @@ def extract_widget_for_stock(symbol: str, filing_meta: Optional[Dict[str, Any]] 
             exp_yoy = f"Jun {f_year - 1}"
 
         if exp_quarter in periods:
-            curr_p = exp_quarter
-            prior_p = exp_prior if exp_prior in periods else prior_p
-            yoy_p = exp_yoy if exp_yoy in periods else yoy_p
+            curr_idx = periods.index(exp_quarter)
+
+    curr_p = periods[curr_idx]
+
+    prior_idx: Optional[int] = None
+    if exp_quarter and exp_quarter in periods and exp_prior and exp_prior in periods:
+        cand_prior = periods.index(exp_prior)
+        if cand_prior < curr_idx:
+            prior_idx = cand_prior
+    if prior_idx is None and curr_idx >= 1:
+        prior_idx = curr_idx - 1
+    prior_p = periods[prior_idx] if prior_idx is not None else curr_p
+
+    # Match prior-year YoY quarter by period/date (~12 months prior) rather than blindly indexing [-5]
+    yoy_idx: Optional[int] = None
+    if exp_quarter and exp_quarter in periods and exp_yoy and exp_yoy in periods:
+        cand_yoy = periods.index(exp_yoy)
+        if cand_yoy < curr_idx:
+            yoy_idx = cand_yoy
+
+    if yoy_idx is None:
+        curr_ym = _parse_period_year_month(curr_p)
+        if curr_ym is not None:
+            best_score = None
+            for idx in range(curr_idx):
+                p_ym = _parse_period_year_month(periods[idx])
+                if p_ym is None:
+                    continue
+                months_diff = curr_ym - p_ym
+                if 11 <= months_diff <= 13:
+                    score = (abs(months_diff - 12), -idx)
+                    if best_score is None or score < best_score:
+                        best_score = score
+                        yoy_idx = idx
+        else:
+            if curr_idx >= 4:
+                yoy_idx = curr_idx - 4
+            elif curr_idx >= 1:
+                yoy_idx = 0
+
+    yoy_p = periods[yoy_idx] if yoy_idx is not None else None
 
     curr_q_label = to_fy_quarter(curr_p)
     prior_q_label = to_fy_quarter(prior_p)
-    yoy_q_label = to_fy_quarter(yoy_p)
+    yoy_q_label = to_fy_quarter(yoy_p) if yoy_p else "YoY Qtr"
 
     row_map = {r["metric"].lower(): r["values"] for r in q.get("rows", [])}
 
@@ -2524,9 +2670,9 @@ def extract_widget_for_stock(symbol: str, filing_meta: Optional[Dict[str, Any]] 
         if not vals or len(vals) < 2:
             return None
 
-        v_curr_raw = vals[-1]
-        v_prior_raw = vals[-2] if len(vals) >= 2 else "-"
-        v_yoy_raw = vals[-5] if len(vals) >= 5 else (vals[0] if len(vals) >= 2 else "-")
+        v_curr_raw = vals[curr_idx] if curr_idx < len(vals) else "-"
+        v_prior_raw = vals[prior_idx] if (prior_idx is not None and prior_idx < len(vals)) else "-"
+        v_yoy_raw = vals[yoy_idx] if (yoy_idx is not None and yoy_idx < len(vals)) else "-"
 
         try:
             c = _clean_num(v_curr_raw)
@@ -2672,7 +2818,7 @@ def extract_widget_for_stock(symbol: str, filing_meta: Optional[Dict[str, Any]] 
             "yoy": f"{yoy_q_label}",
             "curr_sub": curr_p,
             "prior_sub": prior_p,
-            "yoy_sub": yoy_p
+            "yoy_sub": yoy_p or "-"
         },
         "highlights": {
             "revenue": rev,
