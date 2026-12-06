@@ -44,3 +44,7 @@ constituents_valuation.json
 portfolios.json
 watchlists.json
 
+# Worktrees & Agent Scratch
+.worktrees/
+.superpowers/
+
