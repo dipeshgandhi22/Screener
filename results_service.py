@@ -2821,7 +2821,10 @@ def _refresh_results_worker():
     """Background worker that rapidly ingests new filing disclosures in parallel without blocking UI."""
     global _IS_BACKGROUND_REFRESHING
     try:
-        all_filings = filings_service.get_all_filings(force_refresh=True, days_back=7)
+        with _RESULTS_LOCK:
+            existing_count = len(_RESULTS_CACHE["items"]) if _RESULTS_CACHE["items"] else len(load_persisted_results())
+        lookback_days = 90 if existing_count < 50 else 7
+        all_filings = filings_service.get_all_filings(force_refresh=True, days_back=lookback_days)
         results_filings = [
             f for f in all_filings 
             if f.get("category") == "Financial Results" or any(k in (str(f.get("headline", "")) + " " + str(f.get("details", "")) + " " + str(f.get("desc", ""))).lower() for k in ["financial result", "quarterly result", "unaudited", "outcome of board", "q2", "q1", "q3", "q4"])
