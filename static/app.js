@@ -6567,6 +6567,20 @@ function renderStockOverview(data) {
     }
   }
 
+  const screenerLink = document.getElementById('stockScreenerLink');
+  if (screenerLink) {
+    const extUrl = (typeof p.external_url === 'string' && p.external_url.startsWith('https://')) ? p.external_url : '';
+    if (extUrl) {
+      screenerLink.href = extUrl;
+      screenerLink.classList.remove('hidden');
+      screenerLink.classList.add('inline-flex');
+    } else {
+      screenerLink.removeAttribute('href');
+      screenerLink.classList.add('hidden');
+      screenerLink.classList.remove('inline-flex');
+    }
+  }
+
   const locEl = document.getElementById('stockLocation');
   if (locEl) locEl.textContent = p.city ? `${p.city}, India` : 'India';
   const priceEl = document.getElementById('stockPrice');

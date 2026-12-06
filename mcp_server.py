@@ -261,9 +261,10 @@ def get_recent_filings(
 def screen_rs_leaders(
     universe: str = "ALL_NSE_EQ",
     sector: Optional[str] = None,
+    quadrant: Optional[str] = None,
     limit: int = 20,
 ) -> Dict[str, Any]:
-    """Screen top Relative Strength (RSI) leaders for a universe, optionally filtered by sector."""
+    """Screen top Relative Strength (RSI) leaders for a universe, optionally filtered by sector and/or quadrant."""
     _ensure_db_initialized()
     bounded = _clamp_limit(limit, default=20)
     data = rsi_service.get_rsi_summary(universe=universe)
@@ -272,6 +273,13 @@ def screen_rs_leaders(
     if sector and sector.strip():
         sec_l = sector.strip().lower()
         stocks = [s for s in stocks if sec_l in str(s.get("sector") or "").lower()]
+    if quadrant and quadrant.strip():
+        quad_l = quadrant.strip().lower()
+        stocks = [
+            s for s in stocks
+            if quad_l in str(s.get("quadrant_label") or "").lower()
+            or quad_l in str(s.get("stance") or "").lower()
+        ]
 
     stocks_sorted = sorted(
         stocks,
@@ -352,6 +360,7 @@ def get_bulk_block_deals(
         tracked_only=tracked_only,
         search=symbol or "",
         limit=bounded,
+        sync_live=False,
     )
     compact = [
         {

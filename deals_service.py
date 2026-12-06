@@ -16,16 +16,15 @@ import sqlite3
 import logging
 import io
 import time
+from contextlib import closing
 from typing import List, Dict, Any, Optional
 from datetime import datetime, timedelta
 import requests
 import pandas as pd
+import db
 from filings_service import _fetch_from_nse, NSE_HEADERS
-from app_paths import get_data_path, get_bundle_path
 
 logger = logging.getLogger("deals_service")
-
-DB_PATH = str(get_data_path("terminal.db"))
 
 MONTH_MAP = {
     "JAN": "01", "FEB": "02", "MAR": "03", "APR": "04", "MAY": "05", "JUN": "06",
@@ -179,15 +178,11 @@ def match_tracked_entity(client_name: str) -> tuple:
     return 0, None, None
 
 def get_db_connection() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH, timeout=10.0)
-    conn.execute("PRAGMA journal_mode=WAL;")
-    conn.execute("PRAGMA busy_timeout=5000;")
-    conn.row_factory = sqlite3.Row
-    return conn
+    return db.get_db_connection()
 
 def refresh_tracked_deal_flags():
     """Updates is_tracked flag and investor_category in deals table matching regex patterns and tracked entities."""
-    with get_db_connection() as conn:
+    with closing(get_db_connection()) as conn:
         cursor = conn.cursor()
         cursor.execute("SELECT id, client_name FROM deals")
         deals = cursor.fetchall()
@@ -208,7 +203,7 @@ def refresh_intraday_deal_flags() -> int:
     executed both BUY and SELL transactions for the same equity on the same trading date.
     Sets is_intraday = 1 on all participating trade legs.
     """
-    with get_db_connection() as conn:
+    with closing(get_db_connection()) as conn:
         cursor = conn.cursor()
         cursor.execute("""
             UPDATE deals SET is_intraday = 1
@@ -227,7 +222,7 @@ def refresh_intraday_deal_flags() -> int:
 
 def init_db():
     """Initializes tables for deals and tracked entities with multi-exchange and multi-year support."""
-    with get_db_connection() as conn:
+    with closing(get_db_connection()) as conn:
         cursor = conn.cursor()
         
         # Deals table
@@ -346,7 +341,7 @@ init_db()
 
 def get_tracked_entities() -> List[Dict[str, Any]]:
     """Returns all tracked entities from SQLite with accurate deal counts."""
-    with get_db_connection() as conn:
+    with closing(get_db_connection()) as conn:
         cursor = conn.cursor()
         cursor.execute("""
             SELECT e.name, e.category, e.description, e.created_at,
@@ -366,7 +361,7 @@ def add_tracked_entity(name: str, category: str = "Super Investor", description:
     clean_name = name.strip().upper()
     if not clean_name:
         return False
-    with get_db_connection() as conn:
+    with closing(get_db_connection()) as conn:
         cursor = conn.cursor()
         cursor.execute("""
             INSERT OR IGNORE INTO tracked_entities (name, category, description)
@@ -384,7 +379,7 @@ def add_tracked_entity(name: str, category: str = "Super Investor", description:
 def remove_tracked_entity(name: str) -> bool:
     """Removes an entity from tracking."""
     clean_name = name.strip().upper()
-    with get_db_connection() as conn:
+    with closing(get_db_connection()) as conn:
         cursor = conn.cursor()
         cursor.execute("DELETE FROM tracked_entities WHERE name = ?", (clean_name,))
         conn.commit()
@@ -410,7 +405,7 @@ def backfill_historical_exchange_deals(from_date: str, to_date: str, deal_type: 
         logger.warning(f"curl_cffi session init note: {e}")
         session = requests.Session()
 
-    with get_db_connection() as conn:
+    with closing(get_db_connection()) as conn:
         cursor = conn.cursor()
         cursor.execute("SELECT name FROM tracked_entities")
         tracked_names = [r[0].upper() for r in cursor.fetchall()]
@@ -439,7 +434,7 @@ def backfill_historical_exchange_deals(from_date: str, to_date: str, deal_type: 
                 if not df.empty and any("Date" in c for c in cols_clean):
                     added = _ingest_deals_df(df, kind.upper(), tracked_names, exchange="NSE")
                     total_imported += added
-                    with get_db_connection() as conn:
+                    with closing(get_db_connection()) as conn:
                         cursor = conn.cursor()
                         cursor.execute("""
                             INSERT OR REPLACE INTO deal_coverage (exchange, deal_type, start_date, end_date, records_count)
@@ -466,7 +461,7 @@ def backfill_historical_exchange_deals(from_date: str, to_date: str, deal_type: 
 
 def get_deal_coverage_summary() -> List[Dict[str, Any]]:
     """Returns verified historical deal archive coverage windows."""
-    with get_db_connection() as conn:
+    with closing(get_db_connection()) as conn:
         cursor = conn.cursor()
         cursor.execute("SELECT * FROM deal_coverage ORDER BY start_date DESC")
         return [dict(r) for r in cursor.fetchall()]
@@ -484,7 +479,7 @@ def sync_exchange_deals() -> Dict[str, int]:
         session.get("https://www.nseindia.com", headers={"User-Agent": "Mozilla/5.0"}, timeout=8)
 
         # Load tracked names for instant matching
-        with get_db_connection() as conn:
+        with closing(get_db_connection()) as conn:
             cursor = conn.cursor()
             cursor.execute("SELECT name FROM tracked_entities")
             tracked_names = [r[0].upper() for r in cursor.fetchall()]
@@ -520,7 +515,7 @@ def _ingest_deals_df(df: pd.DataFrame, deal_type: str, tracked_names: List[str],
     added_count = 0
     df.columns = [c.strip() for c in df.columns]
 
-    with get_db_connection() as conn:
+    with closing(get_db_connection()) as conn:
         cursor = conn.cursor()
         for _, row in df.iterrows():
             try:
@@ -606,7 +601,7 @@ def get_deals_for_symbol(symbol: str) -> Dict[str, Any]:
     candidates.add(f"{clean_base}-SM")
     placeholders = ",".join(["?"] * len(candidates))
 
-    with get_db_connection() as conn:
+    with closing(get_db_connection()) as conn:
         cursor = conn.cursor()
         
         # 1. Bulk deals for symbol (past 3 years) - sorted descending by date
@@ -663,7 +658,8 @@ def get_market_deals_filtered(
     tracked_only: bool = False,
     search: str = "",
     limit: int = 500,
-    offset: int = 0
+    offset: int = 0,
+    sync_live: bool = True,
 ) -> List[Dict[str, Any]]:
     """
     Returns filtered deals supporting:
@@ -675,10 +671,11 @@ def get_market_deals_filtered(
       - Tracked Only: True (Super Investors Deals) / False (All Market Deals)
       - Search query: Symbol, Security Name, Client Name, or Tracked Entity
     """
-    try:
-        sync_exchange_deals()
-    except Exception:
-        pass
+    if sync_live:
+        try:
+            sync_exchange_deals()
+        except Exception:
+            pass
 
     where_clauses = []
     params = []
@@ -721,7 +718,7 @@ def get_market_deals_filtered(
     """
     params.extend([limit, offset])
 
-    with get_db_connection() as conn:
+    with closing(get_db_connection()) as conn:
         cursor = conn.cursor()
         cursor.execute(sql, params)
         return [dict(r) for r in cursor.fetchall()]
@@ -741,7 +738,7 @@ def get_deals_summary_stats() -> Dict[str, Any]:
     """
     Returns aggregate statistics for dashboard summary cards.
     """
-    with get_db_connection() as conn:
+    with closing(get_db_connection()) as conn:
         cursor = conn.cursor()
         
         cursor.execute("SELECT COUNT(*), COALESCE(SUM(value_cr), 0) FROM deals")
@@ -878,7 +875,7 @@ def get_market_insider_and_sast_filings(search: Optional[str] = None, limit: int
 
     # Fallback / historical enrichment from persisted filings table in terminal.db
     try:
-        with db.get_db_connection() as conn:
+        with closing(db.get_db_connection()) as conn:
             rows = conn.execute("""
                 SELECT symbol, company_name, title, category, filing_date, attachment_url
                 FROM filings

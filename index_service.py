@@ -14,6 +14,7 @@ import logging
 import json
 import os
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 from datetime import datetime
@@ -771,17 +772,14 @@ def resolve_index_config(query: str) -> Optional[Dict[str, Any]]:
 
 def _get_db_bars_for_symbol(symbol: str) -> List[float]:
     """Fetches historical daily close prices from local market_cache.db."""
-    db_path = get_bundle_path("market_cache.db")
-    if not db_path.exists():
-        db_path = Path("market_cache.db")
-    if not db_path.exists():
-        return []
     try:
-        conn = sqlite3.connect(str(db_path))
-        c = conn.cursor()
-        c.execute("SELECT close FROM daily_bars WHERE symbol=? ORDER BY bar_date ASC", (symbol,))
-        rows = c.fetchall()
-        conn.close()
+        import market_data_engine
+        if not market_data_engine.get_db_path().exists():
+            return []
+        with closing(market_data_engine.get_db_connection()) as conn:
+            c = conn.cursor()
+            c.execute("SELECT close FROM daily_bars WHERE symbol=? ORDER BY bar_date ASC", (symbol,))
+            rows = c.fetchall()
         if rows:
             return [float(r[0]) for r in rows if r[0] is not None]
     except Exception as e:

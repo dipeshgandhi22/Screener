@@ -166,7 +166,7 @@ def sync_eod() -> int:
         try:
             import breadth_service, rsi_service
             breadth_service.clear_breadth_cache()
-            b_data = breadth_service.get_market_breadth_snapshot(force_refresh=True)
+            b_data = breadth_service.get_market_breadth_data(force_refresh=True)
             db.set_cached_payload("market_breadth_snapshot", b_data, ttl_seconds=3600, source="sync_eod")
             if isinstance(b_data, dict):
                 rows_updated += len(b_data.get("constituents", []) or [])

@@ -92,15 +92,25 @@ def sanitize_log_text(text: str) -> str:
     if not text:
         return ""
     cleaned = str(text)
+
+    # Redact explicit current OS home path (including whitespace usernames and slash variants)
+    # before regex passes so partial first-token matches cannot leave trailing username parts behind.
+    home_str = str(Path.home())
+    if home_str and len(home_str) > 3:
+        home_backslash = home_str.replace("/", "\\")
+        home_variants = {
+            home_str,
+            home_str.replace("\\", "/"),
+            home_backslash,
+            home_backslash.replace("\\", "\\\\"),
+        }
+        for variant in sorted((v for v in home_variants if len(v) > 3), key=len, reverse=True):
+            cleaned = cleaned.replace(variant, "<HOME>")
+
     cleaned = _MAC_LINUX_USER_RE.sub(r"\1<USER>", cleaned)
     cleaned = _WIN_BACKSLASH_USER_RE.sub(r"\1<USER>", cleaned)
     cleaned = _WIN_SLASH_USER_RE.sub(r"\1<USER>", cleaned)
     cleaned = _BEARER_RE.sub(r"\1<REDACTED>", cleaned)
-
-    # Also redact explicit current OS home path / username occurrences if still present
-    home_str = str(Path.home())
-    if home_str and len(home_str) > 3:
-        cleaned = cleaned.replace(home_str, "<HOME>")
 
     try:
         current_user = getpass.getuser()
@@ -108,7 +118,7 @@ def sanitize_log_text(text: str) -> str:
         current_user = os.environ.get("USER") or os.environ.get("USERNAME") or ""
     if current_user and len(current_user) >= 3:
         cleaned = re.sub(
-            rf"((?:USER|USERNAME|HOME)=){re.escape(current_user)}\b",
+            rf"((?:USER|USERNAME|HOME)=){re.escape(current_user)}(?=$|[\s\"':;,\)\]])",
             r"\1<USER>",
             cleaned,
         )
@@ -351,6 +361,13 @@ def _read_update_cache(cache_path: Path, repo: str) -> Optional[Dict[str, Any]]:
         return None
 
 
+def _validate_release_url(url: Any, repo: str) -> str:
+    """Ensure release_url uses an https:// scheme, falling back to GitHub releases."""
+    if isinstance(url, str) and url.startswith("https://"):
+        return url
+    return f"https://github.com/{repo}/releases/latest"
+
+
 def check_github_update(force: bool = False) -> Dict[str, Any]:
     """Check GitHub Releases API for a newer version with 24h caching and offline fallback."""
     current_version = get_version()
@@ -376,7 +393,7 @@ def check_github_update(force: bool = False) -> Dict[str, Any]:
                 latest_version=cached.get("latest_version"),
                 auto_enabled=auto_enabled,
                 skipped_version=skipped_version,
-                release_url=cached.get("release_url"),
+                release_url=_validate_release_url(cached.get("release_url"), repo),
                 release_notes=str(cached.get("release_notes") or ""),
                 published_at=cached.get("published_at"),
                 checked_at=cached.get("checked_at"),
@@ -425,7 +442,7 @@ def check_github_update(force: bool = False) -> Dict[str, Any]:
         )
 
     latest_version = str(payload.get("tag_name") or "").strip().lstrip("vV")
-    release_url = payload.get("html_url") or f"https://github.com/{repo}/releases/latest"
+    release_url = _validate_release_url(payload.get("html_url"), repo)
     release_notes = str(payload.get("body") or "")[:1000]
     published_at = payload.get("published_at")
     checked_at = datetime.now(timezone.utc).isoformat()

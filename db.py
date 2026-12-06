@@ -10,6 +10,7 @@ import sqlite3
 import shutil
 import logging
 import threading
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Tuple
@@ -53,9 +54,137 @@ def get_db_connection() -> sqlite3.Connection:
     return conn
 
 
+_TECHNICAL_SNAPSHOT_COLUMNS: List[Tuple[str, str]] = [
+    ("as_of_date", "TEXT DEFAULT ''"),
+    ("close", "REAL"),
+    ("day_pct", "REAL"),
+    ("ema_20d", "REAL"),
+    ("ema_50d", "REAL"),
+    ("ema_40w", "REAL"),
+    ("above_20d_ema", "INTEGER"),
+    ("above_50d_ema", "INTEGER"),
+    ("above_40w_ema", "INTEGER"),
+    ("rsi_14", "REAL"),
+    ("rs_rank", "REAL"),
+    ("avg_turnover_20d_cr", "REAL"),
+    ("delivery_pct_20d_avg", "REAL"),
+    ("updated_at", "TEXT DEFAULT ''"),
+]
+
+
+_QUARTERLY_RESULTS_COLUMNS: List[Tuple[str, str]] = [
+    ("isin", "TEXT"),
+    ("company_name", "TEXT"),
+    ("company", "TEXT"),
+    ("quarter_label", "TEXT DEFAULT ''"),
+    ("quarter", "TEXT"),
+    ("period_ended", "TEXT"),
+    ("period_date", "TEXT"),
+    ("headline", "TEXT"),
+    ("filing_date", "TEXT DEFAULT ''"),
+    ("filing_date_iso", "TEXT"),
+    ("result_type", "TEXT"),
+    ("pdf_url", "TEXT"),
+    ("filing_url", "TEXT"),
+    ("exchange", "TEXT DEFAULT 'NSE'"),
+    ("unit", "TEXT DEFAULT 'Amount in ₹ Crores'"),
+    ("revenue", "REAL"),
+    ("revenue_cr", "REAL"),
+    ("revenue_prior", "REAL"),
+    ("revenue_yoy", "REAL"),
+    ("revenue_yoy_pct", "REAL"),
+    ("revenue_qoq_pct", "REAL"),
+    ("ebitda", "REAL"),
+    ("ebitda_prior", "REAL"),
+    ("ebitda_yoy", "REAL"),
+    ("ebitda_yoy_pct", "REAL"),
+    ("ebitda_qoq_pct", "REAL"),
+    ("opm_pct", "REAL"),
+    ("pat", "REAL"),
+    ("pat_cr", "REAL"),
+    ("pat_prior", "REAL"),
+    ("pat_yoy", "REAL"),
+    ("pat_yoy_pct", "REAL"),
+    ("pat_qoq_pct", "REAL"),
+    ("npm_pct", "REAL"),
+    ("eps", "REAL"),
+    ("eps_prior", "REAL"),
+    ("eps_yoy", "REAL"),
+    ("eps_yoy_pct", "REAL"),
+    ("eps_qoq_pct", "REAL"),
+    ("pe", "REAL"),
+    ("pe_pre", "REAL"),
+    ("market_cap", "REAL"),
+    ("roe", "REAL"),
+    ("roce", "REAL"),
+    ("cfo", "REAL"),
+    ("debt_to_equity", "REAL"),
+    ("price_to_book", "REAL"),
+    ("study_score", "REAL"),
+    ("is_study", "INTEGER"),
+    ("is_turnaround", "INTEGER"),
+    ("is_margin_exp", "INTEGER"),
+    ("is_op_leverage", "INTEGER"),
+    ("is_high_growth", "INTEGER"),
+    ("opm_bps_yoy", "REAL"),
+    ("leverage_ratio", "REAL"),
+    ("raw_json", "TEXT"),
+    ("updated_at", "TEXT DEFAULT ''"),
+    ("created_at", "TEXT"),
+]
+
+
+def ensure_results_schemas(cursor: sqlite3.Cursor) -> None:
+    """Reconciles technical_snapshot and quarterly_results columns and indexes idempotently."""
+    tables = {
+        row[0]
+        for row in cursor.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+    }
+
+    if "technical_snapshot" in tables:
+        tech_cols = {
+            row[1] for row in cursor.execute("PRAGMA table_info(technical_snapshot)").fetchall()
+        }
+        for col, col_type in _TECHNICAL_SNAPSHOT_COLUMNS:
+            if col not in tech_cols:
+                cursor.execute(f"ALTER TABLE technical_snapshot ADD COLUMN {col} {col_type}")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_tech_above_40w ON technical_snapshot(above_40w_ema, rsi_14);")
+
+    if "quarterly_results" in tables:
+        qr_cols = {
+            row[1] for row in cursor.execute("PRAGMA table_info(quarterly_results)").fetchall()
+        }
+        for col, col_type in _QUARTERLY_RESULTS_COLUMNS:
+            if col not in qr_cols:
+                cursor.execute(f"ALTER TABLE quarterly_results ADD COLUMN {col} {col_type}")
+
+        for idx_sql in (
+            "CREATE INDEX IF NOT EXISTS idx_qr_quarter_filing ON quarterly_results(quarter_label, filing_date DESC);",
+            "CREATE INDEX IF NOT EXISTS idx_qr_filing_date_iso ON quarterly_results(filing_date_iso DESC);",
+            "CREATE INDEX IF NOT EXISTS idx_qr_symbol ON quarterly_results(symbol);",
+            "CREATE INDEX IF NOT EXISTS idx_qr_quarter ON quarterly_results(quarter);",
+            "CREATE INDEX IF NOT EXISTS idx_qr_pat_yoy ON quarterly_results(pat_yoy_pct);",
+            "CREATE INDEX IF NOT EXISTS idx_qr_rev_yoy ON quarterly_results(revenue_yoy_pct);",
+            "CREATE INDEX IF NOT EXISTS idx_qr_ebitda_yoy ON quarterly_results(ebitda_yoy_pct);",
+            "CREATE INDEX IF NOT EXISTS idx_qr_roe ON quarterly_results(roe);",
+            "CREATE INDEX IF NOT EXISTS idx_qr_roce ON quarterly_results(roce);",
+            "CREATE INDEX IF NOT EXISTS idx_qr_mcap ON quarterly_results(market_cap);",
+            "CREATE INDEX IF NOT EXISTS idx_qr_study_score ON quarterly_results(study_score);",
+            "CREATE INDEX IF NOT EXISTS idx_qr_is_study ON quarterly_results(is_study);",
+            "CREATE INDEX IF NOT EXISTS idx_qr_is_turnaround ON quarterly_results(is_turnaround);",
+        ):
+            cursor.execute(idx_sql)
+        try:
+            cursor.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_qr_symbol_quarter_uniq ON quarterly_results(symbol, quarter);"
+            )
+        except sqlite3.Error as exc:
+            logger.debug("Skipping idx_qr_symbol_quarter_uniq creation: %s", exc)
+
+
 def init_db():
     """Initializes all terminal tables and indexes if they do not exist."""
-    with _DB_LOCK, get_db_connection() as conn:
+    with _DB_LOCK, closing(get_db_connection()) as conn:
         cursor = conn.cursor()
 
         # 1. Symbols Table
@@ -131,6 +260,7 @@ def init_db():
                 symbol TEXT PRIMARY KEY,
                 as_of_date TEXT NOT NULL,
                 close REAL,
+                day_pct REAL,
                 ema_20d REAL,
                 ema_50d REAL,
                 ema_40w REAL,                -- Computed from weekly resampled adjusted_ohlcv
@@ -163,25 +293,69 @@ def init_db():
             );
         """)
 
-        # 7. Quarterly Results Disclosures Table
+        # 7. Quarterly Results Disclosures Table (reconciled across db.py and results_service.py)
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS quarterly_results (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 symbol TEXT NOT NULL,
                 isin TEXT,
                 company_name TEXT,
-                quarter_label TEXT NOT NULL, -- e.g., Q2 FY27
+                company TEXT,
+                quarter_label TEXT NOT NULL DEFAULT '',
+                quarter TEXT,
                 period_ended TEXT,
-                filing_date TEXT NOT NULL,
-                result_type TEXT,            -- Consolidated / Standalone
-                revenue_cr REAL,
-                revenue_yoy_pct REAL,
-                pat_cr REAL,
-                pat_yoy_pct REAL,
-                eps REAL,
+                period_date TEXT,
+                headline TEXT,
+                filing_date TEXT NOT NULL DEFAULT '',
+                filing_date_iso TEXT,
+                result_type TEXT,
+                pdf_url TEXT,
                 filing_url TEXT,
-                exchange TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
+                exchange TEXT NOT NULL DEFAULT 'NSE',
+                unit TEXT DEFAULT 'Amount in ₹ Crores',
+                revenue REAL,
+                revenue_cr REAL,
+                revenue_prior REAL,
+                revenue_yoy REAL,
+                revenue_yoy_pct REAL,
+                revenue_qoq_pct REAL,
+                ebitda REAL,
+                ebitda_prior REAL,
+                ebitda_yoy REAL,
+                ebitda_yoy_pct REAL,
+                ebitda_qoq_pct REAL,
+                opm_pct REAL,
+                pat REAL,
+                pat_cr REAL,
+                pat_prior REAL,
+                pat_yoy REAL,
+                pat_yoy_pct REAL,
+                pat_qoq_pct REAL,
+                npm_pct REAL,
+                eps REAL,
+                eps_prior REAL,
+                eps_yoy REAL,
+                eps_yoy_pct REAL,
+                eps_qoq_pct REAL,
+                pe REAL,
+                pe_pre REAL,
+                market_cap REAL,
+                roe REAL,
+                roce REAL,
+                cfo REAL,
+                debt_to_equity REAL,
+                price_to_book REAL,
+                study_score REAL,
+                is_study INTEGER,
+                is_turnaround INTEGER,
+                is_margin_exp INTEGER,
+                is_op_leverage INTEGER,
+                is_high_growth INTEGER,
+                opm_bps_yoy REAL,
+                leverage_ratio REAL,
+                raw_json TEXT,
+                updated_at TEXT NOT NULL DEFAULT '',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE(symbol, period_ended, result_type)
             );
         """)
@@ -292,11 +466,10 @@ def init_db():
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_eod_trade_date ON eod_bhavcopy(trade_date DESC);")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_adj_trade_date ON adjusted_ohlcv(trade_date DESC);")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_adj_sym_date ON adjusted_ohlcv(symbol, trade_date DESC);")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_tech_above_40w ON technical_snapshot(above_40w_ema, rsi_14);")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_qr_quarter_filing ON quarterly_results(quarter_label, filing_date DESC);")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_deals_sym_date ON corporate_deals(symbol, deal_date DESC);")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_filings_sym_date ON filings(symbol, filing_date DESC);")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_cache_expires ON cache_kv(expires_at);")
+        ensure_results_schemas(cursor)
 
         conn.commit()
 
@@ -318,7 +491,7 @@ def run_migrations():
     - Removes index_cache_BSE-AUTO.json
     """
     init_db()
-    with _DB_LOCK, get_db_connection() as conn:
+    with _DB_LOCK, closing(get_db_connection()) as conn:
         cursor = conn.cursor()
         now_iso = datetime.now().isoformat()
 

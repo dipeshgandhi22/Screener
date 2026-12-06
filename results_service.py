@@ -19,6 +19,7 @@ import re
 import json
 import sqlite3
 import threading
+from contextlib import closing
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Dict, Any, List, Optional
@@ -65,92 +66,81 @@ def get_db_connection() -> sqlite3.Connection:
 def init_results_db():
     """Initializes SQLite database schema for structured quarterly results and screening queries."""
     try:
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS quarterly_results (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                symbol TEXT NOT NULL,
-                company TEXT NOT NULL,
-                exchange TEXT DEFAULT 'NSE',
-                quarter TEXT NOT NULL,
-                period_date TEXT,
-                headline TEXT,
-                filing_date TEXT,
-                pdf_url TEXT,
-                unit TEXT DEFAULT 'Amount in ₹ Crores',
-                revenue REAL,
-                revenue_prior REAL,
-                revenue_yoy REAL,
-                revenue_yoy_pct REAL,
-                revenue_qoq_pct REAL,
-                ebitda REAL,
-                ebitda_prior REAL,
-                ebitda_yoy REAL,
-                ebitda_yoy_pct REAL,
-                ebitda_qoq_pct REAL,
-                opm_pct REAL,
-                pat REAL,
-                pat_prior REAL,
-                pat_yoy REAL,
-                pat_yoy_pct REAL,
-                pat_qoq_pct REAL,
-                npm_pct REAL,
-                eps REAL,
-                eps_prior REAL,
-                eps_yoy REAL,
-                eps_yoy_pct REAL,
-                eps_qoq_pct REAL,
-                pe REAL,
-                pe_pre REAL,
-                market_cap REAL,
-                roe REAL,
-                roce REAL,
-                cfo REAL,
-                debt_to_equity REAL,
-                price_to_book REAL,
-                raw_json TEXT,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                UNIQUE(symbol, quarter)
-            )
-        """)
-        # Ensure additional ratio columns exist if table was previously created
-        for col, col_type in [
-            ("filing_date_iso", "TEXT"),
-            ("pe_pre", "REAL"),
-            ("roe", "REAL"),
-            ("roce", "REAL"),
-            ("cfo", "REAL"),
-            ("debt_to_equity", "REAL"),
-            ("price_to_book", "REAL"),
-            ("study_score", "REAL"),
-            ("is_study", "INTEGER"),
-            ("is_turnaround", "INTEGER"),
-            ("is_margin_exp", "INTEGER"),
-            ("is_op_leverage", "INTEGER"),
-            ("is_high_growth", "INTEGER"),
-            ("opm_bps_yoy", "REAL"),
-            ("leverage_ratio", "REAL")
-        ]:
-            try:
-                cursor.execute(f"ALTER TABLE quarterly_results ADD COLUMN {col} {col_type}")
-            except sqlite3.OperationalError:
-                pass
-
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_qr_filing_date_iso ON quarterly_results(filing_date_iso DESC)")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_qr_symbol ON quarterly_results(symbol)")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_qr_quarter ON quarterly_results(quarter)")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_qr_pat_yoy ON quarterly_results(pat_yoy_pct)")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_qr_rev_yoy ON quarterly_results(revenue_yoy_pct)")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_qr_ebitda_yoy ON quarterly_results(ebitda_yoy_pct)")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_qr_roe ON quarterly_results(roe)")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_qr_roce ON quarterly_results(roce)")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_qr_mcap ON quarterly_results(market_cap)")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_qr_study_score ON quarterly_results(study_score)")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_qr_is_study ON quarterly_results(is_study)")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_qr_is_turnaround ON quarterly_results(is_turnaround)")
-        conn.commit()
-        conn.close()
+        with closing(get_db_connection()) as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS quarterly_results (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    symbol TEXT NOT NULL,
+                    isin TEXT,
+                    company_name TEXT,
+                    company TEXT,
+                    quarter_label TEXT NOT NULL DEFAULT '',
+                    quarter TEXT,
+                    period_ended TEXT,
+                    period_date TEXT,
+                    headline TEXT,
+                    filing_date TEXT NOT NULL DEFAULT '',
+                    filing_date_iso TEXT,
+                    result_type TEXT,
+                    pdf_url TEXT,
+                    filing_url TEXT,
+                    exchange TEXT NOT NULL DEFAULT 'NSE',
+                    unit TEXT DEFAULT 'Amount in ₹ Crores',
+                    revenue REAL,
+                    revenue_cr REAL,
+                    revenue_prior REAL,
+                    revenue_yoy REAL,
+                    revenue_yoy_pct REAL,
+                    revenue_qoq_pct REAL,
+                    ebitda REAL,
+                    ebitda_prior REAL,
+                    ebitda_yoy REAL,
+                    ebitda_yoy_pct REAL,
+                    ebitda_qoq_pct REAL,
+                    opm_pct REAL,
+                    pat REAL,
+                    pat_cr REAL,
+                    pat_prior REAL,
+                    pat_yoy REAL,
+                    pat_yoy_pct REAL,
+                    pat_qoq_pct REAL,
+                    npm_pct REAL,
+                    eps REAL,
+                    eps_prior REAL,
+                    eps_yoy REAL,
+                    eps_yoy_pct REAL,
+                    eps_qoq_pct REAL,
+                    pe REAL,
+                    pe_pre REAL,
+                    market_cap REAL,
+                    roe REAL,
+                    roce REAL,
+                    cfo REAL,
+                    debt_to_equity REAL,
+                    price_to_book REAL,
+                    study_score REAL,
+                    is_study INTEGER,
+                    is_turnaround INTEGER,
+                    is_margin_exp INTEGER,
+                    is_op_leverage INTEGER,
+                    is_high_growth INTEGER,
+                    opm_bps_yoy REAL,
+                    leverage_ratio REAL,
+                    raw_json TEXT,
+                    updated_at TEXT NOT NULL DEFAULT '',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(symbol, quarter)
+                )
+            """)
+            db.ensure_results_schemas(cursor)
+            existing_tables = {
+                row[0]
+                for row in cursor.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+            }
+            conn.commit()
+        if not {"symbols", "technical_snapshot"}.issubset(existing_tables):
+            db.init_db()
     except Exception as e:
         logger.error(f"Error initializing results DB: {e}")
 
@@ -177,34 +167,30 @@ def _get_valuation_map() -> Dict[str, Any]:
 
     # 1. Primary SSOT: SQLite fundamentals table from terminal.db
     try:
-        import sqlite3
-        from db import DB_PATH
-        if os.path.exists(DB_PATH):
-            conn = sqlite3.connect(DB_PATH)
-            conn.row_factory = sqlite3.Row
-            cursor = conn.cursor()
-            rows = cursor.execute("""
-                SELECT symbol, market_cap_cr, pe, pb, ev_ebitda, roe, roce
-                FROM fundamentals
-            """).fetchall()
-            for r in rows:
-                sym_raw = r["symbol"]
-                if not sym_raw:
-                    continue
-                csym = sym_raw.replace(".NS", "").replace(".BO", "").strip().upper()
-                info = {
-                    "pe": r["pe"],
-                    "pb": r["pb"],
-                    "ev_ebitda": r["ev_ebitda"],
-                    "roe": r["roe"],
-                    "roce": r["roce"],
-                    "mcap_cr": r["market_cap_cr"],
-                }
-                vmap[csym] = info
-                vmap[sym_raw] = info
-                vmap[f"{csym}.NS"] = info
-                vmap[f"{csym}.BO"] = info
-            conn.close()
+        if db.get_db_path().exists():
+            with closing(get_db_connection()) as conn:
+                cursor = conn.cursor()
+                rows = cursor.execute("""
+                    SELECT symbol, market_cap_cr, pe, pb, ev_ebitda, roe, roce
+                    FROM fundamentals
+                """).fetchall()
+                for r in rows:
+                    sym_raw = r["symbol"]
+                    if not sym_raw:
+                        continue
+                    csym = sym_raw.replace(".NS", "").replace(".BO", "").strip().upper()
+                    info = {
+                        "pe": r["pe"],
+                        "pb": r["pb"],
+                        "ev_ebitda": r["ev_ebitda"],
+                        "roe": r["roe"],
+                        "roce": r["roce"],
+                        "mcap_cr": r["market_cap_cr"],
+                    }
+                    vmap[csym] = info
+                    vmap[sym_raw] = info
+                    vmap[f"{csym}.NS"] = info
+                    vmap[f"{csym}.BO"] = info
     except Exception as e:
         logger.debug(f"Error loading fundamentals from terminal.db: {e}")
 
@@ -459,26 +445,22 @@ def get_stock_valuation_summary(clean_sym: str, stock_detail: Optional[Dict[str,
 
         if eps_val is None or pat_curr is None:
             try:
-                import sqlite3
-                from db import DB_PATH
-                if os.path.exists(DB_PATH):
-                    conn = sqlite3.connect(DB_PATH)
-                    conn.row_factory = sqlite3.Row
-                    row = conn.execute(
-                        "SELECT pat_cr, eps, pat_yoy_pct FROM quarterly_results WHERE symbol = ? OR symbol = ?",
-                        (clean_sym, f"{clean_sym}.NS")
-                    ).fetchone()
-                    if row:
-                        if eps_val is None and row["eps"]:
-                            eps_val = float(row["eps"])
-                        if pat_curr is None and row["pat_cr"] is not None:
-                            pat_curr = float(row["pat_cr"])
-                        if pat_yoy is None and row["pat_yoy_pct"] is not None and pat_curr is not None:
-                            try:
-                                pat_yoy = round(float(pat_curr) / (1.0 + float(row["pat_yoy_pct"]) / 100.0), 2)
-                            except Exception:
-                                pass
-                    conn.close()
+                if db.get_db_path().exists():
+                    with closing(get_db_connection()) as conn:
+                        row = conn.execute(
+                            "SELECT pat_cr, eps, pat_yoy_pct FROM quarterly_results WHERE symbol = ? OR symbol = ?",
+                            (clean_sym, f"{clean_sym}.NS")
+                        ).fetchone()
+                        if row:
+                            if eps_val is None and row["eps"]:
+                                eps_val = float(row["eps"])
+                            if pat_curr is None and row["pat_cr"] is not None:
+                                pat_curr = float(row["pat_cr"])
+                            if pat_yoy is None and row["pat_yoy_pct"] is not None and pat_curr is not None:
+                                try:
+                                    pat_yoy = round(float(pat_curr) / (1.0 + float(row["pat_yoy_pct"]) / 100.0), 2)
+                                except Exception:
+                                    pass
             except Exception:
                 pass
 
@@ -607,7 +589,7 @@ def _get_sector_revenue_median(sector: str) -> float:
                     at = json.load(f)
                     _SECTOR_MAP_CACHE = {k: v.get("sector", "Diversified") for k, v in at.items()}
 
-            with sqlite3.connect(str(RESULTS_DB)) as conn:
+            with closing(get_db_connection()) as conn:
                 c = conn.cursor()
                 c.execute("SELECT symbol, revenue_yoy_pct FROM quarterly_results WHERE revenue_yoy_pct IS NOT NULL")
                 sec_map: Dict[str, List[float]] = {}
@@ -626,7 +608,7 @@ def _get_prior_quarter_yoy(symbol: str) -> tuple[Optional[float], Optional[float
     global _PRIOR_Q_CACHE
     if not _PRIOR_Q_CACHE:
         try:
-            with sqlite3.connect(str(RESULTS_DB)) as conn:
+            with closing(get_db_connection()) as conn:
                 c = conn.cursor()
                 c.execute("SELECT symbol, quarter, revenue_yoy_pct, ebitda_yoy_pct FROM quarterly_results ORDER BY id ASC")
                 for s, q, r_yoy, e_yoy in c.fetchall():
@@ -1739,169 +1721,168 @@ def _upsert_batch_into_db(items: List[Dict[str, Any]]):
         return
     try:
         init_results_db()
-        conn = get_db_connection()
-        cursor = conn.cursor()
+        with closing(get_db_connection()) as conn:
+            cursor = conn.cursor()
 
-        def _parse_pct(pct_str):
-            if not pct_str or pct_str == "-":
-                return None
-            try:
-                return float(str(pct_str).replace("+", "").replace("%", "").strip())
-            except Exception:
-                return None
+            def _parse_pct(pct_str):
+                if not pct_str or pct_str == "-":
+                    return None
+                try:
+                    return float(str(pct_str).replace("+", "").replace("%", "").strip())
+                except Exception:
+                    return None
 
-        for item in items:
-            if not isinstance(item, dict):
-                continue
-            normalize_result_dates(item)
-            h = item.get("highlights") or {}
-            rev = h.get("revenue") or {}
-            ebitda = h.get("ebitda") or {}
-            opm = h.get("opm") or {}
-            pat = h.get("pat") or {}
-            npm = h.get("npm") or {}
-            eps = h.get("eps") or {}
-            val = item.get("valuation") or {}
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                normalize_result_dates(item)
+                h = item.get("highlights") or {}
+                rev = h.get("revenue") or {}
+                ebitda = h.get("ebitda") or {}
+                opm = h.get("opm") or {}
+                pat = h.get("pat") or {}
+                npm = h.get("npm") or {}
+                eps = h.get("eps") or {}
+                val = item.get("valuation") or {}
 
-            # Ensure study metrics are attached to item
-            if not item.get("study") or not isinstance(item.get("study"), dict):
-                item["study"] = compute_result_study_metrics(item)
-            std = item["study"]
+                # Ensure study metrics are attached to item
+                if not item.get("study") or not isinstance(item.get("study"), dict):
+                    item["study"] = compute_result_study_metrics(item)
+                std = item["study"]
 
-            q_val = item.get("quarter") or "Q2 FY27"
-            q_label = item.get("quarter_label") or q_val
-            comp_name = item.get("company") or item.get("company_name") or item.get("symbol")
-            p_ended = item.get("period_ended") or item.get("quarter_raw") or "Sep 2026"
-            f_url = item.get("filing_url") or item.get("pdf_url")
-            f_date = item.get("date") or item.get("filing_date") or datetime.now().strftime("%d %b %Y")
-            up_at = datetime.now().isoformat()
-            rev_cr = rev.get("raw_curr")
-            pat_cr = pat.get("raw_curr")
+                q_val = item.get("quarter") or "Q2 FY27"
+                q_label = item.get("quarter_label") or q_val
+                comp_name = item.get("company") or item.get("company_name") or item.get("symbol")
+                p_ended = item.get("period_ended") or item.get("quarter_raw") or "Sep 2026"
+                f_url = item.get("filing_url") or item.get("pdf_url")
+                f_date = item.get("date") or item.get("filing_date") or datetime.now().strftime("%d %b %Y")
+                up_at = datetime.now().isoformat()
+                rev_cr = rev.get("raw_curr")
+                pat_cr = pat.get("raw_curr")
 
-            cursor.execute("""
-                INSERT INTO quarterly_results (
-                    symbol, company, company_name, exchange, quarter, quarter_label, period_ended, period_date, headline, filing_date, filing_date_iso, pdf_url, filing_url, unit, updated_at,
-                    revenue, revenue_cr, revenue_prior, revenue_yoy, revenue_yoy_pct, revenue_qoq_pct,
-                    ebitda, ebitda_prior, ebitda_yoy, ebitda_yoy_pct, ebitda_qoq_pct, opm_pct,
-                    pat, pat_cr, pat_prior, pat_yoy, pat_yoy_pct, pat_qoq_pct, npm_pct,
-                    eps, eps_prior, eps_yoy, eps_yoy_pct, eps_qoq_pct,
-                    pe, pe_pre, market_cap, roe, roce, cfo, debt_to_equity, price_to_book,
-                    study_score, is_study, is_turnaround, is_margin_exp, is_op_leverage, is_high_growth, opm_bps_yoy, leverage_ratio,
-                    raw_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(symbol, quarter) DO UPDATE SET
-                    company = excluded.company,
-                    company_name = excluded.company_name,
-                    quarter_label = excluded.quarter_label,
-                    period_ended = excluded.period_ended,
-                    revenue_cr = excluded.revenue_cr,
-                    pat_cr = excluded.pat_cr,
-                    filing_url = excluded.filing_url,
-                    exchange = excluded.exchange,
-                    headline = excluded.headline,
-                    filing_date = excluded.filing_date,
-                    filing_date_iso = excluded.filing_date_iso,
-                    pdf_url = excluded.pdf_url,
-                    updated_at = excluded.updated_at,
-                    revenue = excluded.revenue,
-                    revenue_prior = excluded.revenue_prior,
-                    revenue_yoy = excluded.revenue_yoy,
-                    revenue_yoy_pct = excluded.revenue_yoy_pct,
-                    revenue_qoq_pct = excluded.revenue_qoq_pct,
-                    ebitda = excluded.ebitda,
-                    ebitda_prior = excluded.ebitda_prior,
-                    ebitda_yoy = excluded.ebitda_yoy,
-                    ebitda_yoy_pct = excluded.ebitda_yoy_pct,
-                    ebitda_qoq_pct = excluded.ebitda_qoq_pct,
-                    opm_pct = excluded.opm_pct,
-                    pat = excluded.pat,
-                    pat_prior = excluded.pat_prior,
-                    pat_yoy = excluded.pat_yoy,
-                    pat_yoy_pct = excluded.pat_yoy_pct,
-                    pat_qoq_pct = excluded.pat_qoq_pct,
-                    npm_pct = excluded.npm_pct,
-                    eps = excluded.eps,
-                    eps_prior = excluded.eps_prior,
-                    eps_yoy = excluded.eps_yoy,
-                    eps_yoy_pct = excluded.eps_yoy_pct,
-                    eps_qoq_pct = excluded.eps_qoq_pct,
-                    pe = excluded.pe,
-                    pe_pre = excluded.pe_pre,
-                    market_cap = excluded.market_cap,
-                    roe = excluded.roe,
-                    roce = excluded.roce,
-                    cfo = excluded.cfo,
-                    debt_to_equity = excluded.debt_to_equity,
-                    price_to_book = excluded.price_to_book,
-                    study_score = excluded.study_score,
-                    is_study = excluded.is_study,
-                    is_turnaround = excluded.is_turnaround,
-                    is_margin_exp = excluded.is_margin_exp,
-                    is_op_leverage = excluded.is_op_leverage,
-                    is_high_growth = excluded.is_high_growth,
-                    opm_bps_yoy = excluded.opm_bps_yoy,
-                    leverage_ratio = excluded.leverage_ratio,
-                    raw_json = excluded.raw_json
-            """, (
-                item.get("symbol"),
-                comp_name,
-                comp_name,
-                item.get("exchange", "NSE"),
-                q_val,
-                q_label,
-                p_ended,
-                item.get("quarter_raw"),
-                item.get("headline"),
-                f_date,
-                item.get("filing_date_iso"),
-                item.get("pdf_url"),
-                f_url,
-                item.get("unit"),
-                up_at,
-                rev.get("raw_curr"),
-                rev_cr,
-                rev.get("raw_prior"),
-                rev.get("raw_yoy"),
-                _parse_pct(rev.get("yoy_pct")),
-                _parse_pct(rev.get("qoq_pct")),
-                ebitda.get("raw_curr"),
-                ebitda.get("raw_prior"),
-                ebitda.get("raw_yoy"),
-                _parse_pct(ebitda.get("yoy_pct")),
-                _parse_pct(ebitda.get("qoq_pct")),
-                _parse_pct(opm.get("curr")),
-                pat.get("raw_curr"),
-                pat_cr,
-                pat.get("raw_prior"),
-                pat.get("raw_yoy"),
-                _parse_pct(pat.get("yoy_pct")),
-                _parse_pct(pat.get("qoq_pct")),
-                _parse_pct(npm.get("curr")),
-                eps.get("raw_curr"),
-                eps.get("raw_prior"),
-                eps.get("raw_yoy"),
-                _parse_pct(eps.get("yoy_pct")),
-                _parse_pct(eps.get("qoq_pct")),
-                val.get("post_pe"),
-                val.get("pre_pe"),
-                val.get("market_cap_cr"),
-                val.get("roe"),
-                val.get("roce"),
-                val.get("cfo"),
-                val.get("debt_to_equity"),
-                val.get("price_to_book"),
-                std.get("score"),
-                1 if std.get("is_study") else 0,
-                1 if std.get("is_turnaround") else 0,
-                1 if std.get("is_margin_exp") else 0,
-                1 if std.get("is_op_leverage") else 0,
-                1 if std.get("is_high_growth") else 0,
-                std.get("opm_bps_yoy"),
-                std.get("leverage_ratio"),
-                json.dumps(item)
-            ))
-        conn.commit()
-        conn.close()
+                cursor.execute("""
+                    INSERT INTO quarterly_results (
+                        symbol, company, company_name, exchange, quarter, quarter_label, period_ended, period_date, headline, filing_date, filing_date_iso, pdf_url, filing_url, unit, updated_at,
+                        revenue, revenue_cr, revenue_prior, revenue_yoy, revenue_yoy_pct, revenue_qoq_pct,
+                        ebitda, ebitda_prior, ebitda_yoy, ebitda_yoy_pct, ebitda_qoq_pct, opm_pct,
+                        pat, pat_cr, pat_prior, pat_yoy, pat_yoy_pct, pat_qoq_pct, npm_pct,
+                        eps, eps_prior, eps_yoy, eps_yoy_pct, eps_qoq_pct,
+                        pe, pe_pre, market_cap, roe, roce, cfo, debt_to_equity, price_to_book,
+                        study_score, is_study, is_turnaround, is_margin_exp, is_op_leverage, is_high_growth, opm_bps_yoy, leverage_ratio,
+                        raw_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(symbol, quarter) DO UPDATE SET
+                        company = excluded.company,
+                        company_name = excluded.company_name,
+                        quarter_label = excluded.quarter_label,
+                        period_ended = excluded.period_ended,
+                        revenue_cr = excluded.revenue_cr,
+                        pat_cr = excluded.pat_cr,
+                        filing_url = excluded.filing_url,
+                        exchange = excluded.exchange,
+                        headline = excluded.headline,
+                        filing_date = excluded.filing_date,
+                        filing_date_iso = excluded.filing_date_iso,
+                        pdf_url = excluded.pdf_url,
+                        updated_at = excluded.updated_at,
+                        revenue = excluded.revenue,
+                        revenue_prior = excluded.revenue_prior,
+                        revenue_yoy = excluded.revenue_yoy,
+                        revenue_yoy_pct = excluded.revenue_yoy_pct,
+                        revenue_qoq_pct = excluded.revenue_qoq_pct,
+                        ebitda = excluded.ebitda,
+                        ebitda_prior = excluded.ebitda_prior,
+                        ebitda_yoy = excluded.ebitda_yoy,
+                        ebitda_yoy_pct = excluded.ebitda_yoy_pct,
+                        ebitda_qoq_pct = excluded.ebitda_qoq_pct,
+                        opm_pct = excluded.opm_pct,
+                        pat = excluded.pat,
+                        pat_prior = excluded.pat_prior,
+                        pat_yoy = excluded.pat_yoy,
+                        pat_yoy_pct = excluded.pat_yoy_pct,
+                        pat_qoq_pct = excluded.pat_qoq_pct,
+                        npm_pct = excluded.npm_pct,
+                        eps = excluded.eps,
+                        eps_prior = excluded.eps_prior,
+                        eps_yoy = excluded.eps_yoy,
+                        eps_yoy_pct = excluded.eps_yoy_pct,
+                        eps_qoq_pct = excluded.eps_qoq_pct,
+                        pe = excluded.pe,
+                        pe_pre = excluded.pe_pre,
+                        market_cap = excluded.market_cap,
+                        roe = excluded.roe,
+                        roce = excluded.roce,
+                        cfo = excluded.cfo,
+                        debt_to_equity = excluded.debt_to_equity,
+                        price_to_book = excluded.price_to_book,
+                        study_score = excluded.study_score,
+                        is_study = excluded.is_study,
+                        is_turnaround = excluded.is_turnaround,
+                        is_margin_exp = excluded.is_margin_exp,
+                        is_op_leverage = excluded.is_op_leverage,
+                        is_high_growth = excluded.is_high_growth,
+                        opm_bps_yoy = excluded.opm_bps_yoy,
+                        leverage_ratio = excluded.leverage_ratio,
+                        raw_json = excluded.raw_json
+                """, (
+                    item.get("symbol"),
+                    comp_name,
+                    comp_name,
+                    item.get("exchange", "NSE"),
+                    q_val,
+                    q_label,
+                    p_ended,
+                    item.get("quarter_raw"),
+                    item.get("headline"),
+                    f_date,
+                    item.get("filing_date_iso"),
+                    item.get("pdf_url"),
+                    f_url,
+                    item.get("unit"),
+                    up_at,
+                    rev.get("raw_curr"),
+                    rev_cr,
+                    rev.get("raw_prior"),
+                    rev.get("raw_yoy"),
+                    _parse_pct(rev.get("yoy_pct")),
+                    _parse_pct(rev.get("qoq_pct")),
+                    ebitda.get("raw_curr"),
+                    ebitda.get("raw_prior"),
+                    ebitda.get("raw_yoy"),
+                    _parse_pct(ebitda.get("yoy_pct")),
+                    _parse_pct(ebitda.get("qoq_pct")),
+                    _parse_pct(opm.get("curr")),
+                    pat.get("raw_curr"),
+                    pat_cr,
+                    pat.get("raw_prior"),
+                    pat.get("raw_yoy"),
+                    _parse_pct(pat.get("yoy_pct")),
+                    _parse_pct(pat.get("qoq_pct")),
+                    _parse_pct(npm.get("curr")),
+                    eps.get("raw_curr"),
+                    eps.get("raw_prior"),
+                    eps.get("raw_yoy"),
+                    _parse_pct(eps.get("yoy_pct")),
+                    _parse_pct(eps.get("qoq_pct")),
+                    val.get("post_pe"),
+                    val.get("pre_pe"),
+                    val.get("market_cap_cr"),
+                    val.get("roe"),
+                    val.get("roce"),
+                    val.get("cfo"),
+                    val.get("debt_to_equity"),
+                    val.get("price_to_book"),
+                    std.get("score"),
+                    1 if std.get("is_study") else 0,
+                    1 if std.get("is_turnaround") else 0,
+                    1 if std.get("is_margin_exp") else 0,
+                    1 if std.get("is_op_leverage") else 0,
+                    1 if std.get("is_high_growth") else 0,
+                    std.get("opm_bps_yoy"),
+                    std.get("leverage_ratio"),
+                    json.dumps(item)
+                ))
+            conn.commit()
     except Exception as e:
         logger.error(f"Error in batch upserting quarterly results to DB: {e}")
 
@@ -1933,80 +1914,80 @@ def query_results_screener(
 ) -> List[Dict[str, Any]]:
     """Runs high-performance screener queries on persistently stored quarterly earnings and fundamental valuation data."""
     init_results_db()
-    conn = get_db_connection()
-    cursor = conn.cursor()
+    with closing(get_db_connection()) as conn:
+        cursor = conn.cursor()
 
-    conditions = []
-    params = []
-    if quarter:
-        conditions.append("quarter = ?")
-        params.append(quarter)
-    if only_study:
-        conditions.append("is_study = 1")
-    if only_turnaround:
-        conditions.append("is_turnaround = 1")
-    if only_margin_exp:
-        conditions.append("is_margin_exp = 1")
-    if only_op_leverage:
-        conditions.append("is_op_leverage = 1")
-    if only_high_growth:
-        conditions.append("is_high_growth = 1")
-    if min_score is not None:
-        conditions.append("study_score >= ?")
-        params.append(min_score)
+        conditions = []
+        params = []
+        if quarter:
+            conditions.append("quarter = ?")
+            params.append(quarter)
+        if only_study:
+            conditions.append("is_study = 1")
+        if only_turnaround:
+            conditions.append("is_turnaround = 1")
+        if only_margin_exp:
+            conditions.append("is_margin_exp = 1")
+        if only_op_leverage:
+            conditions.append("is_op_leverage = 1")
+        if only_high_growth:
+            conditions.append("is_high_growth = 1")
+        if min_score is not None:
+            conditions.append("study_score >= ?")
+            params.append(min_score)
 
-    if min_rev_yoy is not None:
-        conditions.append("revenue_yoy_pct >= ?")
-        params.append(min_rev_yoy)
-    if min_pat_yoy is not None:
-        conditions.append("pat_yoy_pct >= ?")
-        params.append(min_pat_yoy)
-    if min_ebitda_yoy is not None:
-        conditions.append("ebitda_yoy_pct >= ?")
-        params.append(min_ebitda_yoy)
-    if min_opm is not None:
-        conditions.append("opm_pct >= ?")
-        params.append(min_opm)
-    if min_roe is not None:
-        conditions.append("roe >= ?")
-        params.append(min_roe)
-    if min_roce is not None:
-        conditions.append("roce >= ?")
-        params.append(min_roce)
-    if max_pe is not None:
-        conditions.append("pe <= ? AND pe > 0")
-        params.append(max_pe)
-    if min_mcap is not None:
-        conditions.append("market_cap >= ?")
-        params.append(min_mcap)
-    if min_cfo is not None:
-        conditions.append("cfo >= ?")
-        params.append(min_cfo)
+        if min_rev_yoy is not None:
+            conditions.append("revenue_yoy_pct >= ?")
+            params.append(min_rev_yoy)
+        if min_pat_yoy is not None:
+            conditions.append("pat_yoy_pct >= ?")
+            params.append(min_pat_yoy)
+        if min_ebitda_yoy is not None:
+            conditions.append("ebitda_yoy_pct >= ?")
+            params.append(min_ebitda_yoy)
+        if min_opm is not None:
+            conditions.append("opm_pct >= ?")
+            params.append(min_opm)
+        if min_roe is not None:
+            conditions.append("roe >= ?")
+            params.append(min_roe)
+        if min_roce is not None:
+            conditions.append("roce >= ?")
+            params.append(min_roce)
+        if max_pe is not None:
+            conditions.append("pe <= ? AND pe > 0")
+            params.append(max_pe)
+        if min_mcap is not None:
+            conditions.append("market_cap >= ?")
+            params.append(min_mcap)
+        if min_cfo is not None:
+            conditions.append("cfo >= ?")
+            params.append(min_cfo)
 
-    where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+        where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
 
-    order_by = "COALESCE(filing_date_iso, '') DESC, id DESC"
-    if sort_by == "pat_yoy":
-        order_by = "pat_yoy_pct DESC, revenue_yoy_pct DESC"
-    elif sort_by == "rev_yoy":
-        order_by = "revenue_yoy_pct DESC, pat_yoy_pct DESC"
-    elif sort_by == "margin_exp":
-        order_by = "opm_bps_yoy DESC, opm_pct DESC"
-    elif sort_by == "score":
-        order_by = "study_score DESC, pat_yoy_pct DESC"
-    elif sort_by in ["filing_date", "date"]:
         order_by = "COALESCE(filing_date_iso, '') DESC, id DESC"
+        if sort_by == "pat_yoy":
+            order_by = "pat_yoy_pct DESC, revenue_yoy_pct DESC"
+        elif sort_by == "rev_yoy":
+            order_by = "revenue_yoy_pct DESC, pat_yoy_pct DESC"
+        elif sort_by == "margin_exp":
+            order_by = "opm_bps_yoy DESC, opm_pct DESC"
+        elif sort_by == "score":
+            order_by = "study_score DESC, pat_yoy_pct DESC"
+        elif sort_by in ["filing_date", "date"]:
+            order_by = "COALESCE(filing_date_iso, '') DESC, id DESC"
 
-    query = f"""
-        SELECT * FROM quarterly_results
-        {where_clause}
-        ORDER BY {order_by}
-        LIMIT ?
-    """
-    params.append(limit)
+        query = f"""
+            SELECT * FROM quarterly_results
+            {where_clause}
+            ORDER BY {order_by}
+            LIMIT ?
+        """
+        params.append(limit)
 
-    cursor.execute(query, tuple(params))
-    rows = cursor.fetchall()
+        cursor.execute(query, tuple(params))
+        rows = cursor.fetchall()
     results = []
     seen_symbols = set()
     for r in rows:
@@ -2036,7 +2017,6 @@ def query_results_screener(
         if not item.get("pead") or not isinstance(item.get("pead"), dict) or "car_pct" not in item["pead"]:
             item["pead"] = compute_result_pead(item)
         results.append(item)
-    conn.close()
     return results
 
 
@@ -2274,19 +2254,18 @@ def deduplicate_results_items(items: List[Dict[str, Any]]) -> List[Dict[str, Any
 def load_persisted_results() -> List[Dict[str, Any]]:
     """Loads locally saved results feed from SQLite results.db or JSON feed with strict schema normalization, deduplication, and study indicators."""
     # 1. Prefer SQLite results.db as primary structured storage
-    if RESULTS_DB.exists():
+    if db.get_db_path().exists():
         try:
-            conn = get_db_connection()
-            conn.row_factory = sqlite3.Row
-            cursor = conn.cursor()
-            cursor.execute("""
-                SELECT symbol, filing_date, filing_date_iso, pdf_url, headline, raw_json FROM quarterly_results 
-                ORDER BY 
-                    COALESCE(filing_date_iso, '') DESC,
-                    id DESC
-            """)
-            rows = cursor.fetchall()
-            conn.close()
+            with closing(get_db_connection()) as conn:
+                conn.row_factory = sqlite3.Row
+                cursor = conn.cursor()
+                cursor.execute("""
+                    SELECT symbol, filing_date, filing_date_iso, pdf_url, headline, raw_json FROM quarterly_results 
+                    ORDER BY 
+                        COALESCE(filing_date_iso, '') DESC,
+                        id DESC
+                """)
+                rows = cursor.fetchall()
             items = []
             for r in rows:
                 if r["raw_json"]:
@@ -2456,24 +2435,23 @@ def extract_widget_for_stock(symbol: str, filing_meta: Optional[Dict[str, Any]] 
                 return it
 
     # 2. Fast SQLite database lookup before expensive external fetch (exact symbol match first)
-    if RESULTS_DB.exists():
+    if db.get_db_path().exists():
         try:
-            conn = get_db_connection()
-            cursor = conn.cursor()
-            cursor.execute("""
-                SELECT raw_json FROM quarterly_results 
-                WHERE symbol = ?
-                ORDER BY id DESC LIMIT 1
-            """, (clean_sym,))
-            row = cursor.fetchone()
-            if not row:
+            with closing(get_db_connection()) as conn:
+                cursor = conn.cursor()
                 cursor.execute("""
                     SELECT raw_json FROM quarterly_results 
-                    WHERE symbol LIKE ? OR company LIKE ? 
+                    WHERE symbol = ?
                     ORDER BY id DESC LIMIT 1
-                """, (f"{clean_sym}%", f"%{clean_sym}%"))
+                """, (clean_sym,))
                 row = cursor.fetchone()
-            conn.close()
+                if not row:
+                    cursor.execute("""
+                        SELECT raw_json FROM quarterly_results 
+                        WHERE symbol LIKE ? OR company LIKE ? 
+                        ORDER BY id DESC LIMIT 1
+                    """, (f"{clean_sym}%", f"%{clean_sym}%"))
+                    row = cursor.fetchone()
             if row and row[0]:
                 it = json.loads(row[0])
                 it = normalize_result_widget(it)
@@ -2881,11 +2859,10 @@ def get_latest_filing_date_for_symbol(symbol: str) -> Optional[float]:
     """Returns epoch timestamp of latest ingested filing for symbol, if any."""
     try:
         clean = symbol.replace(".NS", "").replace(".BO", "").strip().upper()
-        conn = get_db_connection()
-        cur = conn.cursor()
-        cur.execute("SELECT MAX(filing_time) FROM results WHERE symbol = ?", (clean,))
-        row = cur.fetchone()
-        conn.close()
+        with closing(get_db_connection()) as conn:
+            cur = conn.cursor()
+            cur.execute("SELECT MAX(filing_time) FROM results WHERE symbol = ?", (clean,))
+            row = cur.fetchone()
         if row and row[0]:
             from datetime import datetime
             dt = datetime.fromisoformat(str(row[0]).strip())
@@ -2971,108 +2948,110 @@ def get_all_listed_quarterly_results(
     and zero synthetic data.
     """
     import math
-    conn = get_db_connection()
-    cursor = conn.cursor()
-
-    conditions = ["1=1"]
-    params: List[Any] = []
-
-    # Universe scoping
-    try:
-        u_syms = db.get_universe_symbols(conn, universe)
-        if u_syms:
-            placeholders = ",".join(["?"] * len(u_syms))
-            conditions.append(f"q.symbol IN ({placeholders})")
-            params.extend(u_syms)
-    except Exception as e:
-        logger.debug(f"Universe filtering: {e}")
-
-    if quarter and quarter != "ALL":
-        conditions.append("(q.quarter_label = ? OR q.quarter = ?)")
-        params.extend([quarter, quarter])
-
-    if sector and sector != "ALL":
-        conditions.append("s.sector = ?")
-        params.append(sector)
-
-    if search:
-        s_term = f"%{search.strip().upper()}%"
-        conditions.append("(q.symbol LIKE ? OR q.company_name LIKE ? OR q.company LIKE ?)")
-        params.extend([s_term, s_term, s_term])
-
-    if min_sales_yoy is not None:
-        conditions.append("q.revenue_yoy_pct >= ?")
-        params.append(float(min_sales_yoy))
-
-    if min_pat_yoy is not None:
-        conditions.append("q.pat_yoy_pct >= ?")
-        params.append(float(min_pat_yoy))
-
-    where_clause = " AND ".join(conditions)
-
-    # Count total matching rows
-    cursor.execute(f"""
-        SELECT COUNT(*) as total
-        FROM quarterly_results q
-        LEFT JOIN symbols s ON q.symbol = s.symbol
-        LEFT JOIN technical_snapshot t ON q.symbol = t.symbol
-        WHERE {where_clause}
-    """, params)
-    total = cursor.fetchone()["total"]
-
-    # Allowed sort fields
-    sort_mapping = {
-        "filing_date": "COALESCE(q.filing_date_iso, q.filing_date)",
-        "symbol": "q.symbol",
-        "revenue": "COALESCE(q.revenue_cr, q.revenue)",
-        "revenue_yoy": "q.revenue_yoy_pct",
-        "pat": "COALESCE(q.pat_cr, q.pat)",
-        "pat_yoy": "q.pat_yoy_pct",
-        "eps": "q.eps",
-        "cmp": "t.close"
-    }
-    sort_col = sort_mapping.get(sort_by, "COALESCE(q.filing_date_iso, q.filing_date)")
-    direction = "ASC" if sort_order.lower() == "asc" else "DESC"
-
+    init_results_db()
     limit = max(1, min(page_size, 200))
     offset = max(0, (page - 1) * limit)
 
-    query = f"""
-        SELECT 
-            q.id,
-            q.symbol,
-            COALESCE(q.company_name, q.company, q.symbol) as company_name,
-            COALESCE(q.quarter_label, q.quarter, 'Q2 FY27') as quarter_label,
-            q.period_ended,
-            COALESCE(q.filing_date_iso, q.filing_date) as filing_date,
-            q.result_type,
-            COALESCE(q.revenue_cr, q.revenue) as revenue_cr,
-            q.revenue_yoy_pct,
-            COALESCE(q.pat_cr, q.pat) as pat_cr,
-            q.pat_yoy_pct,
-            q.eps,
-            COALESCE(q.filing_url, q.pdf_url) as filing_url,
-            COALESCE(q.exchange, 'NSE') as exchange,
-            COALESCE(s.sector, 'Other') as sector,
-            s.industry,
-            s.segment,
-            t.close as cmp,
-            t.day_pct
-        FROM quarterly_results q
-        LEFT JOIN symbols s ON q.symbol = s.symbol
-        LEFT JOIN technical_snapshot t ON q.symbol = t.symbol
-        WHERE {where_clause}
-        ORDER BY {sort_col} {direction}
-        LIMIT ? OFFSET ?
-    """
-    cursor.execute(query, params + [limit, offset])
-    rows = cursor.fetchall()
+    with closing(get_db_connection()) as conn:
+        cursor = conn.cursor()
+
+        conditions = ["1=1"]
+        params: List[Any] = []
+
+        # Universe scoping
+        try:
+            u_syms = db.get_universe_symbols(conn, universe)
+            if u_syms:
+                placeholders = ",".join(["?"] * len(u_syms))
+                conditions.append(f"q.symbol IN ({placeholders})")
+                params.extend(u_syms)
+        except Exception as e:
+            logger.debug(f"Universe filtering: {e}")
+
+        if quarter and quarter != "ALL":
+            conditions.append("(q.quarter_label = ? OR q.quarter = ?)")
+            params.extend([quarter, quarter])
+
+        if sector and sector != "ALL":
+            conditions.append("s.sector = ?")
+            params.append(sector)
+
+        if search:
+            s_term = f"%{search.strip().upper()}%"
+            conditions.append("(q.symbol LIKE ? OR q.company_name LIKE ? OR q.company LIKE ?)")
+            params.extend([s_term, s_term, s_term])
+
+        if min_sales_yoy is not None:
+            conditions.append("q.revenue_yoy_pct >= ?")
+            params.append(float(min_sales_yoy))
+
+        if min_pat_yoy is not None:
+            conditions.append("q.pat_yoy_pct >= ?")
+            params.append(float(min_pat_yoy))
+
+        where_clause = " AND ".join(conditions)
+
+        # Count total matching rows
+        cursor.execute(f"""
+            SELECT COUNT(*) as total
+            FROM quarterly_results q
+            LEFT JOIN symbols s ON q.symbol = s.symbol
+            LEFT JOIN technical_snapshot t ON q.symbol = t.symbol
+            WHERE {where_clause}
+        """, params)
+        total = cursor.fetchone()["total"]
+
+        # Allowed sort fields
+        sort_mapping = {
+            "filing_date": "COALESCE(q.filing_date_iso, q.filing_date)",
+            "symbol": "q.symbol",
+            "revenue": "COALESCE(q.revenue_cr, q.revenue)",
+            "revenue_yoy": "q.revenue_yoy_pct",
+            "pat": "COALESCE(q.pat_cr, q.pat)",
+            "pat_yoy": "q.pat_yoy_pct",
+            "eps": "q.eps",
+            "cmp": "t.close"
+        }
+        sort_col = sort_mapping.get(sort_by, "COALESCE(q.filing_date_iso, q.filing_date)")
+        direction = "ASC" if sort_order.lower() == "asc" else "DESC"
+
+        query = f"""
+            SELECT 
+                q.id,
+                q.symbol,
+                COALESCE(q.company_name, q.company, q.symbol) as company_name,
+                COALESCE(q.quarter_label, q.quarter, 'Q2 FY27') as quarter_label,
+                q.period_ended,
+                COALESCE(q.filing_date_iso, q.filing_date) as filing_date,
+                q.result_type,
+                COALESCE(q.revenue_cr, q.revenue) as revenue_cr,
+                q.revenue_yoy_pct,
+                COALESCE(q.pat_cr, q.pat) as pat_cr,
+                q.pat_yoy_pct,
+                q.eps,
+                COALESCE(q.filing_url, q.pdf_url) as filing_url,
+                COALESCE(q.exchange, 'NSE') as exchange,
+                COALESCE(s.sector, 'Other') as sector,
+                s.industry,
+                s.segment,
+                t.close as cmp,
+                t.day_pct
+            FROM quarterly_results q
+            LEFT JOIN symbols s ON q.symbol = s.symbol
+            LEFT JOIN technical_snapshot t ON q.symbol = t.symbol
+            WHERE {where_clause}
+            ORDER BY {sort_col} {direction}
+            LIMIT ? OFFSET ?
+        """
+        cursor.execute(query, params + [limit, offset])
+        rows = cursor.fetchall()
 
     results = []
     rows_list = [dict(r) for r in rows]
 
     # Batch-resolve announcement-day close from market_cache.db daily_bars
     ann_price_map: Dict[str, float] = {}
+    bars_by_sym: Dict[str, List[tuple]] = {}
     try:
         import market_data_engine
         syms_to_lookup = sorted({
@@ -3081,12 +3060,11 @@ def get_all_listed_quarterly_results(
         })
         if syms_to_lookup:
             ph = ",".join("?" for _ in syms_to_lookup)
-            with market_data_engine.get_db_connection() as mconn:
+            with closing(market_data_engine.get_db_connection()) as mconn:
                 bar_rows = mconn.execute(
                     f"SELECT symbol, bar_date, close FROM daily_bars WHERE symbol IN ({ph}) AND close > 0 ORDER BY bar_date ASC",
                     syms_to_lookup,
                 ).fetchall()
-            bars_by_sym: Dict[str, List[tuple]] = {}
             for br in bar_rows:
                 bars_by_sym.setdefault(br[0], []).append((br[1], float(br[2])))
             for d in rows_list:

@@ -288,10 +288,11 @@ def test_populated_payload_field_mappings_all_tools(tmp_path, monkeypatch):
     assert mb["sector_rankings"] == [{"sector": "IT", "pct_above_40w": 72.5}]
 
     # 6. get_bulk_block_deals
-    monkeypatch.setattr(
-        mcp_server.deals_service,
-        "get_market_deals_filtered",
-        lambda **kwargs: [
+    seen_deal_kwargs = {}
+
+    def _fake_deals(**kwargs):
+        seen_deal_kwargs.update(kwargs)
+        return [
             {
                 "iso_date": "2026-12-05",
                 "exchange": "NSE",
@@ -306,9 +307,15 @@ def test_populated_payload_field_mappings_all_tools(tmp_path, monkeypatch):
                 "is_tracked": 1,
                 "tracked_entity_name": "Alpha Fund",
             }
-        ],
+        ]
+
+    monkeypatch.setattr(
+        mcp_server.deals_service,
+        "get_market_deals_filtered",
+        _fake_deals,
     )
     deals = mcp_server.get_bulk_block_deals(symbol="TCS", limit=5)
+    assert seen_deal_kwargs.get("sync_live") is False
     assert deals["count"] == 1
     d0 = deals["deals"][0]
     assert d0["symbol"] == "TCS"
@@ -380,3 +387,86 @@ def test_populated_payload_field_mappings_all_tools(tmp_path, monkeypatch):
             "pnl_pct": 5.65,
         }
     ]
+
+
+def test_screen_rs_leaders_filters_by_quadrant(tmp_path, monkeypatch):
+    monkeypatch.setenv("IST_DATA_DIR", str(tmp_path))
+    _, db, market_data_engine, mcp_server = _reload_mcp_stack()
+    mcp_server._ensure_db_initialized()
+
+    monkeypatch.setattr(
+        mcp_server.rsi_service,
+        "get_rsi_summary",
+        lambda universe="ALL_NSE_EQ": {
+            "empty": False,
+            "syncing": False,
+            "stocks": [
+                {
+                    "symbol": "TCS",
+                    "name": "TCS Ltd",
+                    "sector": "IT",
+                    "cmp": 4100.0,
+                    "rsi_14": 74.0,
+                    "rsi_spread": 18.0,
+                    "quadrant_label": "POWERING UP",
+                },
+                {
+                    "symbol": "INFY",
+                    "name": "Infosys Ltd",
+                    "sector": "IT",
+                    "cmp": 1850.0,
+                    "rsi_14": 65.0,
+                    "rsi_spread": 9.0,
+                    "stance": "Bullish (60 - 70)",
+                },
+                {
+                    "symbol": "WIPRO",
+                    "name": "Wipro Ltd",
+                    "sector": "IT",
+                    "cmp": 540.0,
+                    "rsi_14": 39.0,
+                    "rsi_spread": -12.0,
+                    "quadrant_label": "COOLING OFF",
+                },
+            ],
+        },
+    )
+
+    res_power = mcp_server.screen_rs_leaders(quadrant="powering up")
+    assert [r["symbol"] for r in res_power["leaders"]] == ["TCS"]
+
+    res_bullish = mcp_server.screen_rs_leaders(quadrant="BULLISH")
+    assert [r["symbol"] for r in res_bullish["leaders"]] == ["INFY"]
+
+
+def test_get_bulk_block_deals_reads_local_sqlite_without_live_sync(tmp_path, monkeypatch):
+    monkeypatch.setenv("IST_DATA_DIR", str(tmp_path))
+    _, db, market_data_engine, mcp_server = _reload_mcp_stack()
+    import deals_service
+    importlib.reload(deals_service)
+    mcp_server._ensure_db_initialized()
+    deals_service.init_db()
+
+    with db.get_db_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO deals (
+                exchange, date, iso_date, symbol, security_name, client_name,
+                deal_type, buy_sell, quantity, price, value_cr, is_tracked
+            ) VALUES (
+                'NSE', '05-DEC-2026', '2026-12-05', 'RELIANCE', 'Reliance Industries',
+                'TEST FUND', 'BULK', 'BUY', 10000, 2800.0, 2.8, 0
+            )
+            """
+        )
+        conn.commit()
+
+    def _forbid_sync():
+        raise AssertionError("MCP get_bulk_block_deals must not call sync_exchange_deals")
+
+    monkeypatch.setattr(deals_service, "sync_exchange_deals", _forbid_sync)
+
+    res = mcp_server.get_bulk_block_deals(symbol="RELIANCE", limit=10)
+    assert res["count"] == 1
+    assert res["deals"][0]["symbol"] == "RELIANCE"
+    assert res["deals"][0]["value_cr"] == 2.8

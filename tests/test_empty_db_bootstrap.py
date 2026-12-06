@@ -199,3 +199,198 @@ def test_lifespan_and_system_bootstrap_endpoints(tmp_path, monkeypatch):
             assert client.get("/api/rsi/summary").status_code == 200
             assert client.get("/api/breadth/summary").status_code == 200
             assert client.get("/api/atlas/data").status_code == 200
+
+            r_disc = client.get("/api/results/disclosures")
+            assert r_disc.status_code == 200
+            disc_body = r_disc.json()
+            assert disc_body["data"] == []
+            assert disc_body["meta"]["total"] == 0
+
+            r_scr = client.get("/api/results/screener")
+            assert r_scr.status_code == 200
+            assert r_scr.json() == []
+
+
+def test_disclosures_handles_row_without_filing_date_and_empty_daily_bars(tmp_path, monkeypatch):
+    monkeypatch.setenv("IST_DATA_DIR", str(tmp_path))
+    _, db, market_data_engine, *_ = _reload_core_modules()
+    import results_service
+    importlib.reload(results_service)
+
+    db.init_db()
+    market_data_engine.init_db()
+
+    with db.get_db_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO symbols (symbol, company_name, segment, is_active, updated_at)
+            VALUES ('TCS', 'Tata Consultancy Services', 'MAINBOARD', 1, '2026-12-06')
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO quarterly_results (
+                symbol, company_name, quarter_label, period_ended, filing_date,
+                result_type, revenue_cr, pat_cr, exchange, updated_at
+            )
+            VALUES ('TCS', 'Tata Consultancy Services', 'Q2 FY27', '2026-09-30', '',
+                    'Consolidated', 64000.0, 12000.0, 'NSE', '2026-12-06')
+            """
+        )
+        conn.commit()
+
+    res = results_service.get_all_listed_quarterly_results()
+    assert res["meta"]["total"] == 1
+    assert len(res["data"]) == 1
+    assert res["data"][0]["symbol"] == "TCS"
+    assert res["data"][0]["price_announce"] is None
+
+
+def test_sync_eod_calls_get_market_breadth_data(tmp_path, monkeypatch):
+    monkeypatch.setenv("IST_DATA_DIR", str(tmp_path))
+    _, db, market_data_engine, sync_pipeline, rsi_service, breadth_service, _ = _reload_core_modules()
+
+    db.init_db()
+    market_data_engine.init_db()
+
+    called = []
+
+    def _fake_breadth(force_refresh=False, universe="ALL_NSE_EQ"):
+        called.append(force_refresh)
+        return {"constituents": [{"symbol": "TCS"}], "empty": False}
+
+    with patch.object(market_data_engine, "reconcile_market_data_if_needed", return_value=None), \
+         patch.object(breadth_service, "clear_breadth_cache"), \
+         patch.object(breadth_service, "get_market_breadth_data", side_effect=_fake_breadth), \
+         patch.object(rsi_service, "clear_rsi_cache"), \
+         patch.object(rsi_service, "get_rsi_summary", return_value={"stocks": []}):
+        rows_updated = sync_pipeline.sync_eod()
+
+    assert called == [True]
+    assert rows_updated >= 1
+    cached = db.get_cached_payload("market_breadth_snapshot")
+    assert cached == {"constituents": [{"symbol": "TCS"}], "empty": False}
+
+
+def test_index_service_reads_bars_from_market_data_engine(tmp_path, monkeypatch):
+    monkeypatch.setenv("IST_DATA_DIR", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    _, db, market_data_engine, *_ = _reload_core_modules()
+    import index_service
+    importlib.reload(index_service)
+
+    db.init_db()
+    market_data_engine.init_db()
+
+    with market_data_engine.get_db_connection() as mconn:
+        mconn.execute(
+            "INSERT INTO daily_bars (symbol, bar_date, close) VALUES ('^NSEI', '2026-12-04', 24500.0)"
+        )
+        mconn.execute(
+            "INSERT INTO daily_bars (symbol, bar_date, close) VALUES ('^NSEI', '2026-12-05', 24650.5)"
+        )
+        mconn.commit()
+
+    closes = index_service._get_db_bars_for_symbol("^NSEI")
+    assert closes == [24500.0, 24650.5]
+
+
+def test_legacy_quarterly_results_and_deals_connection_pragmas(tmp_path, monkeypatch):
+    import sqlite3
+
+    monkeypatch.setenv("IST_DATA_DIR", str(tmp_path))
+    legacy_db = tmp_path / "terminal.db"
+    raw_conn = sqlite3.connect(str(legacy_db))
+    raw_conn.execute(
+        """
+        CREATE TABLE quarterly_results (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            symbol TEXT NOT NULL,
+            isin TEXT,
+            company_name TEXT,
+            quarter_label TEXT NOT NULL,
+            period_ended TEXT,
+            filing_date TEXT NOT NULL,
+            result_type TEXT,
+            revenue_cr REAL,
+            revenue_yoy_pct REAL,
+            pat_cr REAL,
+            pat_yoy_pct REAL,
+            eps REAL,
+            filing_url TEXT,
+            exchange TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE(symbol, period_ended, result_type)
+        )
+        """
+    )
+    raw_conn.execute(
+        """
+        CREATE TABLE technical_snapshot (
+            symbol TEXT PRIMARY KEY,
+            as_of_date TEXT NOT NULL,
+            close REAL,
+            updated_at TEXT NOT NULL
+        )
+        """
+    )
+    raw_conn.commit()
+    raw_conn.close()
+
+    _, db, market_data_engine, *_ = _reload_core_modules()
+    import results_service
+    import deals_service
+    importlib.reload(results_service)
+    importlib.reload(deals_service)
+
+    db.init_db()
+    results_service.init_results_db()
+
+    with db.get_db_connection() as conn:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO symbols (symbol, company_name, segment, is_active, updated_at)
+            VALUES ('INFY', 'Infosys Ltd', 'MAINBOARD', 1, '2026-12-06')
+            """
+        )
+        conn.commit()
+
+    # Upsert via results_service (uses ON CONFLICT(symbol, quarter)) must work on upgraded legacy schema
+    results_service._upsert_batch_into_db(
+        [
+            {
+                "symbol": "INFY",
+                "company": "Infosys Ltd",
+                "quarter": "Q2 FY27",
+                "quarter_raw": "Sep 2026",
+                "filing_date": "15 Oct 2026",
+                "filing_date_iso": "2026-10-15 16:00:00",
+                "highlights": {
+                    "revenue": {"raw_curr": 41000.0, "yoy_pct": "+5.0%"},
+                    "ebitda": {"raw_curr": 9800.0, "yoy_pct": "+6.0%"},
+                    "opm": {"curr": "23.9%"},
+                    "pat": {"raw_curr": 6500.0, "yoy_pct": "+7.0%"},
+                    "npm": {"curr": "15.8%"},
+                    "eps": {"raw_curr": 15.6, "yoy_pct": "+7.0%"},
+                },
+                "valuation": {"post_pe": 25.0, "market_cap_cr": 750000.0},
+            }
+        ]
+    )
+
+    disc = results_service.get_all_listed_quarterly_results()
+    assert disc["meta"]["total"] == 1
+    assert disc["data"][0]["symbol"] == "INFY"
+    scr = results_service.query_results_screener(limit=10)
+    assert len(scr) == 1
+    assert scr[0]["symbol"] == "INFY"
+
+    # Verify deals_service resolves dynamic IST_DATA_DIR and sets WAL + busy_timeout >= 10000
+    dconn = deals_service.get_db_connection()
+    try:
+        assert dconn.execute("PRAGMA journal_mode;").fetchone()[0].lower() == "wal"
+        assert int(dconn.execute("PRAGMA busy_timeout;").fetchone()[0]) >= 10000
+        db_list = dconn.execute("PRAGMA database_list;").fetchall()
+        assert str(tmp_path / "terminal.db") in str(db_list[0][2])
+    finally:
+        dconn.close()

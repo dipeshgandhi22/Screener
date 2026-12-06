@@ -334,3 +334,69 @@ def test_diagnostics_url_preserves_header_and_crash_when_log_is_large(monkeypatc
     assert "Recent Log Tail:" in body
     assert len(body) < 4800
 
+
+def test_sanitize_log_redacts_whitespace_username_home(monkeypatch, tmp_path):
+    from pathlib import PureWindowsPath
+
+    monkeypatch.setenv("IST_DATA_DIR", str(tmp_path))
+    _, _, system_service = _reload_system_modules()
+
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: Path("/Users/alice smith")))
+    monkeypatch.setattr(system_service.getpass, "getuser", lambda: "alice smith")
+
+    unix_raw = 'File "/Users/alice smith/app/main.py" USER=alice smith'
+    unix_cleaned = system_service.sanitize_log_text(unix_raw)
+    assert "alice" not in unix_cleaned.lower()
+    assert "smith" not in unix_cleaned.lower()
+    assert "<HOME>/app/main.py" in unix_cleaned
+
+    monkeypatch.setattr(
+        Path,
+        "home",
+        classmethod(lambda cls: PureWindowsPath(r"C:\Users\alice smith")),
+    )
+    win_raw = (
+        r'Open C:\Users\alice smith\AppData\Local\terminal.db '
+        r'and C:\\Users\\alice smith\\db.sqlite '
+        'and C:/Users/alice smith/file.py'
+    )
+    win_cleaned = system_service.sanitize_log_text(win_raw)
+    assert "alice" not in win_cleaned.lower()
+    assert "smith" not in win_cleaned.lower()
+    assert win_cleaned.count("<HOME>") == 3
+
+
+def test_update_check_rejects_non_https_release_url(monkeypatch, tmp_path):
+    monkeypatch.setenv("IST_DATA_DIR", str(tmp_path))
+    _, _, system_service = _reload_system_modules()
+
+    expected_fallback = f"https://github.com/{system_service.get_github_repo()}/releases/latest"
+
+    for bad_url in ("javascript:alert(1)", "http://evil.example/release", "", None, 12345):
+        class FakeBadUrlResponse:
+            status_code = 200
+
+            def json(self, _u=bad_url):
+                return {
+                    "tag_name": "v2.0.0",
+                    "html_url": _u,
+                    "body": "Release notes",
+                }
+
+        monkeypatch.setattr("requests.get", lambda *a, **kw: FakeBadUrlResponse())
+        res = system_service.check_github_update(force=True)
+        assert res["update_available"] is True
+        assert res["release_url"] == expected_fallback
+        assert res["release_url"].startswith("https://")
+
+    # Also verify cached tampered release_url is sanitized
+    cache_path = tmp_path / system_service.UPDATE_CACHE_FILENAME
+    cache_data = json.loads(cache_path.read_text(encoding="utf-8"))
+    cache_data["release_url"] = "javascript:alert(1)"
+    cache_path.write_text(json.dumps(cache_data), encoding="utf-8")
+
+    cached_res = system_service.check_github_update(force=False)
+    assert cached_res["cached"] is True
+    assert cached_res["release_url"] == expected_fallback
+    assert cached_res["release_url"].startswith("https://")
+

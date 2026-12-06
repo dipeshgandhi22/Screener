@@ -13,7 +13,7 @@
   };
 
   let currentPrefs = {
-    disclaimer_accepted: true,
+    disclaimer_accepted: false,
     auto_check_updates: true,
     skipped_version: "",
   };
@@ -123,6 +123,7 @@
       currentPrefs = await fetchJson("/api/system/prefs");
     } catch (err) {
       console.warn("Failed to load system prefs:", err);
+      openDisclaimerModal(false);
       return;
     }
 
