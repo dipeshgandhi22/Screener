@@ -5,7 +5,10 @@ Serves REST API and modern open-source financial terminal for Indian equities.
 """
 
 import os
+import sys
 import json
+import time
+import signal
 import logging
 import threading
 from datetime import datetime
@@ -1800,6 +1803,36 @@ def get_system_health():
             "warnings": (["Health check time is not a market-data timestamp."] + ([] if db_ok else ["Database tables are empty; run sync."]))
         }
     }
+
+
+_SHUTDOWN_CALLBACK = None
+
+
+def register_shutdown_callback(callback) -> None:
+    """Register a callable invoked asynchronously by /api/system/shutdown."""
+    global _SHUTDOWN_CALLBACK
+    _SHUTDOWN_CALLBACK = callback
+
+
+def _trigger_process_shutdown() -> None:
+    """Invoke the registered shutdown callback or stop the standalone process."""
+    time.sleep(0.25)
+    if _SHUTDOWN_CALLBACK is not None:
+        _SHUTDOWN_CALLBACK()
+        return
+    if sys.platform == "win32":
+        os._exit(0)
+    try:
+        os.kill(os.getpid(), signal.SIGINT)
+    except Exception:
+        os._exit(0)
+
+
+@app.post("/api/system/shutdown")
+def shutdown_system():
+    """Initiate a clean shutdown of the local server."""
+    threading.Thread(target=_trigger_process_shutdown, daemon=True).start()
+    return {"status": "shutting_down"}
 
 
 @app.post("/api/system/sync")
