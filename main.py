@@ -189,6 +189,19 @@ async def _realtime_market_loop():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global _MARKET_LOOP_RUNNING
+    try:
+        import db
+        db.init_db()
+        import market_data_engine
+        market_data_engine.init_db()
+        import sync_pipeline
+        if sync_pipeline.is_database_empty():
+            sync_pipeline.start_bootstrap_async()
+        else:
+            sync_pipeline.mark_bootstrap_ready()
+    except Exception as e:
+        logger.warning(f"Startup DB/bootstrap initialization warning: {e}")
+
     _MARKET_LOOP_RUNNING = True
     bg_task = asyncio.create_task(_realtime_market_loop())
     yield
@@ -1833,6 +1846,21 @@ def shutdown_system():
     """Initiate a clean shutdown of the local server."""
     threading.Thread(target=_trigger_process_shutdown, daemon=True).start()
     return {"status": "shutting_down"}
+
+
+@app.get("/api/system/bootstrap-status")
+def get_system_bootstrap_status():
+    """Returns first-run database bootstrap progress and status."""
+    import sync_pipeline
+    return sync_pipeline.get_bootstrap_status()
+
+
+@app.post("/api/system/bootstrap")
+def trigger_system_bootstrap():
+    """Triggers non-blocking first-run market data bootstrap."""
+    import sync_pipeline
+    sync_pipeline.start_bootstrap_async(force=True)
+    return sync_pipeline.get_bootstrap_status()
 
 
 @app.post("/api/system/sync")

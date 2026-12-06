@@ -53,6 +53,15 @@ SECTOR_CANONICAL_MAP = {
 }
 
 
+def _is_syncing() -> bool:
+    """Returns True when the first-run bootstrap sync is actively running."""
+    try:
+        import sync_pipeline
+        return sync_pipeline.get_bootstrap_status().get("state") == "running"
+    except Exception:
+        return False
+
+
 def _clean_floats(obj: Any) -> Any:
     """Recursively replaces any NaN or Inf values with None or 0.0 to prevent JSON serialization errors."""
     if isinstance(obj, float):
@@ -1311,6 +1320,8 @@ def get_atlas_analytics_data(force_refresh: bool = False, universe: str = "ALL_N
             "return_leaders": return_leaders
         },
         "return_leaders": return_leaders,
+        "syncing": _is_syncing(),
+        "empty": len(active_stocks) == 0,
         "updated_at": datetime.now().strftime("%I:%M %p, %d %b %Y"),
         "quotes_updated_at": (
             datetime.fromtimestamp(get_data_path("atlas_quotes_cache.json").stat().st_mtime).strftime("%d %b %Y, %I:%M %p IST")
@@ -1322,7 +1333,8 @@ def get_atlas_analytics_data(force_refresh: bool = False, universe: str = "ALL_N
     # Ensure 100% NaN and Inf safety
     cleaned_payload = _clean_floats(payload)
 
-    _ATLAS_CACHE["data"] = cleaned_payload
-    _ATLAS_CACHE["time"] = now
-    _ATLAS_CACHE["version"] = current_version
+    if active_stocks:
+        _ATLAS_CACHE["data"] = cleaned_payload
+        _ATLAS_CACHE["time"] = now
+        _ATLAS_CACHE["version"] = current_version
     return cleaned_payload

@@ -10,6 +10,7 @@ Logs all runs to sync_log in data/terminal.db.
 
 import io
 import time
+import threading
 import urllib.request
 import logging
 from datetime import datetime, date, timedelta
@@ -342,3 +343,91 @@ def run_sync_pipeline(job: str = "all") -> Dict[str, Any]:
     if job in ("quarterly", "all"):
         res["quarterly"] = sync_quarterly_results()
     return res
+
+
+_BOOTSTRAP_LOCK = threading.Lock()
+_BOOTSTRAP_STATUS: Dict[str, Any] = {
+    "state": "idle",
+    "progress": 0,
+    "message": "Waiting to initialize market data.",
+}
+
+
+def _set_bootstrap_status(state: str, progress: int, message: str) -> None:
+    with _BOOTSTRAP_LOCK:
+        _BOOTSTRAP_STATUS["state"] = state
+        _BOOTSTRAP_STATUS["progress"] = max(0, min(100, int(progress)))
+        _BOOTSTRAP_STATUS["message"] = message
+
+
+def get_bootstrap_status() -> Dict[str, Any]:
+    """Returns current first-run bootstrap state: idle | running | ready | error."""
+    with _BOOTSTRAP_LOCK:
+        return dict(_BOOTSTRAP_STATUS)
+
+
+def mark_bootstrap_ready(message: str = "Market database ready.") -> None:
+    """Marks bootstrap status as ready when existing market data is detected."""
+    _set_bootstrap_status("ready", 100, message)
+
+
+def is_database_empty() -> bool:
+    """Returns True if terminal.db symbols or market_cache.db daily_bars has no data."""
+    try:
+        with db.get_db_connection() as conn:
+            sym_cnt = int(conn.execute("SELECT COUNT(*) FROM symbols").fetchone()[0])
+    except Exception:
+        return True
+
+    try:
+        import market_data_engine
+        with market_data_engine.get_db_connection() as mconn:
+            bar_cnt = int(mconn.execute("SELECT COUNT(*) FROM daily_bars").fetchone()[0])
+    except Exception:
+        return True
+
+    return sym_cnt == 0 or bar_cnt == 0
+
+
+def run_first_launch_bootstrap(force: bool = False) -> Dict[str, Any]:
+    """Runs initial market data bootstrap (masters -> EOD bars -> fundamentals)."""
+    with _BOOTSTRAP_LOCK:
+        if _BOOTSTRAP_STATUS["state"] == "running":
+            return dict(_BOOTSTRAP_STATUS)
+        if not force and not is_database_empty():
+            _BOOTSTRAP_STATUS["state"] = "ready"
+            _BOOTSTRAP_STATUS["progress"] = 100
+            _BOOTSTRAP_STATUS["message"] = "Market database already populated."
+            return dict(_BOOTSTRAP_STATUS)
+        _BOOTSTRAP_STATUS["state"] = "running"
+        _BOOTSTRAP_STATUS["progress"] = 5
+        _BOOTSTRAP_STATUS["message"] = "Seeding equity masters and index constituents..."
+
+    try:
+        sync_masters()
+        _set_bootstrap_status("running", 35, "Fetching EOD market bars and breadth...")
+        sync_eod()
+        _set_bootstrap_status("running", 75, "Syncing fundamentals and technical snapshots...")
+        sync_fundamentals()
+        _set_bootstrap_status("ready", 100, "Initial market data bootstrap complete.")
+    except Exception as ex:
+        logger.error(f"run_first_launch_bootstrap failed: {ex}")
+        _set_bootstrap_status("error", _BOOTSTRAP_STATUS.get("progress", 0), str(ex))
+
+    return get_bootstrap_status()
+
+
+def start_bootstrap_async(force: bool = False) -> bool:
+    """Starts run_first_launch_bootstrap in a background daemon thread if not already running."""
+    with _BOOTSTRAP_LOCK:
+        if _BOOTSTRAP_STATUS["state"] == "running":
+            return False
+
+    t = threading.Thread(
+        target=run_first_launch_bootstrap,
+        kwargs={"force": force},
+        daemon=True,
+        name="first-launch-bootstrap",
+    )
+    t.start()
+    return True

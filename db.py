@@ -26,11 +26,17 @@ def get_db_path() -> Path:
     db_p.parent.mkdir(parents=True, exist_ok=True)
     return db_p
 
+def get_backups_dir() -> Path:
+    """Returns absolute Path to backups directory under the active data dir."""
+    backups_dir = get_db_path().parent / "backups"
+    backups_dir.mkdir(parents=True, exist_ok=True)
+    return backups_dir
+
+
 TERMINAL_DB_PATH = get_db_path()
 TERMINAL_DB_DIR = TERMINAL_DB_PATH.parent
 DB_PATH = TERMINAL_DB_PATH
-BACKUPS_DIR = TERMINAL_DB_DIR / "backups"
-BACKUPS_DIR.mkdir(parents=True, exist_ok=True)
+BACKUPS_DIR = get_backups_dir()
 
 _DB_LOCK = threading.RLock()
 
@@ -321,7 +327,7 @@ def run_migrations():
         if wl_path.exists():
             try:
                 # Backup
-                backup_target = BACKUPS_DIR / f"watchlists_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+                backup_target = get_backups_dir() / f"watchlists_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
                 shutil.copy2(wl_path, backup_target)
                 logger.info(f"Backed up watchlists.json to {backup_target}")
 
@@ -353,7 +359,7 @@ def run_migrations():
         pf_path = Path("portfolios.json")
         if pf_path.exists():
             try:
-                backup_target = BACKUPS_DIR / f"portfolios_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+                backup_target = get_backups_dir() / f"portfolios_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
                 shutil.copy2(pf_path, backup_target)
                 logger.info(f"Backed up portfolios.json to {backup_target}")
 
@@ -388,6 +394,8 @@ def run_migrations():
 
         # 3. Seed Symbols from nse_master.json
         master_path = Path("nse_master.json")
+        if not master_path.exists():
+            master_path = app_paths.get_bundle_path("nse_master.json")
         if master_path.exists():
             try:
                 cursor.execute("SELECT count(*) as cnt FROM symbols;")
@@ -423,6 +431,8 @@ def run_migrations():
             ("ind_niftymidcap100list.csv", "NIFTY MIDCAP 100")
         ]:
             p = Path(idx_file)
+            if not p.exists():
+                p = app_paths.get_bundle_path(idx_file)
             if p.exists():
                 try:
                     import pandas as pd

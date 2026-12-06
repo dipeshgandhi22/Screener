@@ -34,6 +34,39 @@ from app_paths import get_data_path
 logger = logging.getLogger("breadth_service")
 
 
+def _is_syncing() -> bool:
+    """Returns True when the first-run bootstrap sync is actively running."""
+    try:
+        import sync_pipeline
+        return sync_pipeline.get_bootstrap_status().get("state") == "running"
+    except Exception:
+        return False
+
+
+def _empty_breadth_payload(universe: str, message: str) -> Dict[str, Any]:
+    """Returns a clean empty breadth payload when market data is not yet populated."""
+    return {
+        "universe": universe,
+        "summary": {
+            "total_tracked": 0,
+            "advances": 0,
+            "declines": 0,
+            "unchanged": 0,
+            "above_20": 0,
+            "above_50": 0,
+            "above_200": 0,
+            "highs_52w": 0,
+            "lows_52w": 0,
+        },
+        "constituents": [],
+        "sectors": [],
+        "history": [],
+        "syncing": _is_syncing(),
+        "empty": True,
+        "message": message,
+    }
+
+
 def _clean_floats(obj: Any) -> Any:
     """Recursively replaces any NaN or Inf values with None to prevent JSON serialization errors."""
     if isinstance(obj, float):
@@ -587,7 +620,7 @@ def get_sector_ema_breadth_timeseries(
                 sym_sector[clean] = str(r["sector"]).strip()
 
         if not sym_sector:
-            return {"dates": [], "series": [], "ema": ema_key, "meta": {"source": "terminal.db", "as_of": None, "freshness": "unavailable"}}
+            return {"dates": [], "series": [], "ema": ema_key, "syncing": _is_syncing(), "meta": {"source": "terminal.db", "as_of": None, "freshness": "unavailable"}}
 
         with market_data_engine.get_db_connection() as mconn:
             df = pd.read_sql_query(
@@ -595,18 +628,18 @@ def get_sector_ema_breadth_timeseries(
                 mconn,
             )
         if df.empty:
-            return {"dates": [], "series": [], "ema": ema_key, "meta": {"source": "market_cache.db", "as_of": None, "freshness": "unavailable"}}
+            return {"dates": [], "series": [], "ema": ema_key, "syncing": _is_syncing(), "meta": {"source": "market_cache.db", "as_of": None, "freshness": "unavailable"}}
 
         df["clean"] = df["symbol"].astype(str).str.replace(".NS", "", regex=False).str.replace(".BO", "", regex=False).str.strip().str.upper()
         df = df[df["clean"].isin(sym_sector)]
         if df.empty:
-            return {"dates": [], "series": [], "ema": ema_key, "meta": {"source": "market_cache.db", "as_of": None, "freshness": "unavailable"}}
+            return {"dates": [], "series": [], "ema": ema_key, "syncing": _is_syncing(), "meta": {"source": "market_cache.db", "as_of": None, "freshness": "unavailable"}}
 
         piv = df.pivot_table(index="bar_date", columns="clean", values="close", aggfunc="last").sort_index()
         piv.index = pd.to_datetime(piv.index)
         weekly = piv.resample("W-FRI").last().ffill(limit=2)
         if len(weekly) < 4:
-            return {"dates": [], "series": [], "ema": ema_key, "meta": {"source": "market_cache.db", "as_of": None, "freshness": "unavailable"}}
+            return {"dates": [], "series": [], "ema": ema_key, "syncing": _is_syncing(), "meta": {"source": "market_cache.db", "as_of": None, "freshness": "unavailable"}}
 
         if ema_key == "high52":
             ref = weekly.rolling(window=52, min_periods=10).max() * 0.90
@@ -734,7 +767,7 @@ def calculate_market_breadth(universe: str = "ALL_NSE_EQ") -> Dict[str, Any]:
     """Computes real-time market breadth metrics, sector participation, and curated scanners."""
     constituents = _load_universe_constituents(universe=universe)
     if not constituents:
-        return {"error": "Constituents dataset unavailable"}
+        return _empty_breadth_payload(universe, "Constituents dataset unavailable; initial sync required.")
 
     sh_cache = _load_shareholding_cache()
 
@@ -1682,7 +1715,7 @@ def get_market_breadth_data(force_refresh: bool = False, universe: str = "ALL_NS
         return _BREADTH_CACHE["data"]
 
     data = calculate_market_breadth(universe=universe)
-    if "error" not in data:
+    if "error" not in data and not data.get("empty"):
         _BREADTH_CACHE["data"] = data
         _BREADTH_CACHE["time"] = now
         _BREADTH_CACHE["version"] = snap_version

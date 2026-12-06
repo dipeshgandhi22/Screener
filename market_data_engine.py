@@ -22,6 +22,7 @@ from typing import Dict, Any, List, Optional, Tuple
 import pandas as pd
 import yfinance as yf
 
+import app_paths
 from app_paths import get_data_path, get_bundle_path
 
 import requests
@@ -109,7 +110,14 @@ def gateway_get(url: str, headers: Optional[Dict[str, str]] = None, timeout: int
         return None
 
 # Database setup
-DB_PATH = Path(os.environ.get("MARKET_CACHE_DB", str(get_data_path("market_cache.db"))))
+def get_db_path() -> Path:
+    """Returns absolute Path to market_cache.db, creating parent directory if needed."""
+    p = Path(os.environ.get("MARKET_CACHE_DB", str(app_paths.get_data_path("market_cache.db"))))
+    p.parent.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+DB_PATH = get_db_path()
 _DB_LOCK = threading.RLock()
 
 # In-memory fast cache for calculated technical indicators
@@ -119,7 +127,7 @@ _LAST_SYNC_DATE: Optional[str] = None
 
 
 def get_db_connection() -> sqlite3.Connection:
-    conn = sqlite3.connect(str(DB_PATH), check_same_thread=False, timeout=30.0)
+    conn = sqlite3.connect(str(get_db_path()), check_same_thread=False, timeout=30.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA synchronous = NORMAL")

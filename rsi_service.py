@@ -25,6 +25,30 @@ logger = logging.getLogger("rsi_service")
 _RSI_CACHE: Dict[str, Any] = {"data": None, "time": 0}
 RSI_CACHE_TTL = 90  # 90 seconds in-memory cache
 
+
+def _is_syncing() -> bool:
+    """Returns True when the first-run bootstrap sync is actively running."""
+    try:
+        import sync_pipeline
+        return sync_pipeline.get_bootstrap_status().get("state") == "running"
+    except Exception:
+        return False
+
+
+def _empty_rsi_payload(universe: str, benchmark: Dict[str, Any], message: str) -> Dict[str, Any]:
+    """Returns a clean empty RSI analytics payload when market data is not yet populated."""
+    return {
+        "benchmark": benchmark,
+        "sectors": [],
+        "stocks": [],
+        "models": {},
+        "timeframes": ["10D", "20D", "40D", "10W", "20W", "40W"],
+        "universe": universe,
+        "syncing": _is_syncing(),
+        "empty": True,
+        "message": message,
+    }
+
 # Canonical Sector Aliases to standardize the universe into clean sectors
 SECTOR_CANONICAL_MAP = {
     "Telecom": "Telecommunication",
@@ -259,15 +283,9 @@ def calculate_rsi_analytics(universe: str = "ALL_NSE_EQ") -> Dict[str, Any]:
 
     constituents = _load_universe_constituents(universe=universe)
     if not constituents:
-        return {"error": "Constituents dataset unavailable"}
+        return _empty_rsi_payload(universe, benchmark, "Constituents dataset unavailable; initial sync required.")
 
-    import sqlite3
-    db_path = get_bundle_path("market_cache.db")
-    if not db_path.exists():
-        db_path = "market_cache.db"
-
-    conn = sqlite3.connect(str(db_path))
-    c = conn.cursor()
+    import market_data_engine
 
     sector_stocks = defaultdict(list)
     stock_meta = {}
@@ -292,14 +310,20 @@ def calculate_rsi_analytics(universe: str = "ALL_NSE_EQ") -> Dict[str, Any]:
             "month_pct": float(item.get("monthPct") or 0.0),
         }
 
-    c.execute("SELECT symbol, bar_date, close, volume FROM daily_bars WHERE symbol NOT LIKE '^%' AND symbol NOT LIKE '%.%' ORDER BY bar_date ASC")
-    rows = c.fetchall()
-    c.execute("SELECT bar_date, close FROM daily_bars WHERE symbol='^NSEI' ORDER BY bar_date ASC")
-    nifty_rows = c.fetchall()
-    conn.close()
+    try:
+        with market_data_engine.get_db_connection() as conn:
+            c = conn.cursor()
+            c.execute("SELECT symbol, bar_date, close, volume FROM daily_bars WHERE symbol NOT LIKE '^%' AND symbol NOT LIKE '%.%' ORDER BY bar_date ASC")
+            rows = c.fetchall()
+            c.execute("SELECT bar_date, close FROM daily_bars WHERE symbol='^NSEI' ORDER BY bar_date ASC")
+            nifty_rows = c.fetchall()
+    except Exception as e:
+        logger.debug(f"calculate_rsi_analytics daily_bars query: {e}")
+        rows = []
+        nifty_rows = []
 
     if not rows:
-        return {"error": "Daily bars dataset empty in market_cache.db"}
+        return _empty_rsi_payload(universe, benchmark, "Daily bars dataset empty; initial sync required.")
 
     df = pd.DataFrame(rows, columns=["symbol", "date", "close", "volume"])
     piv_close_d = df.pivot(index="date", columns="symbol", values="close").ffill().bfill()
@@ -653,7 +677,7 @@ def get_rsi_summary(force_refresh: bool = False, universe: str = "ALL_NSE_EQ") -
         return _RSI_CACHE["data"]
 
     data = calculate_rsi_analytics(universe=universe)
-    if "error" not in data:
+    if "error" not in data and not data.get("empty"):
         _RSI_CACHE["data"] = data
         _RSI_CACHE["time"] = now
         _RSI_CACHE["universe"] = universe
@@ -738,6 +762,19 @@ def get_rsi_transition_series(symbol: str = "^NSEI", lookback: int = 45) -> Dict
                         "SELECT bar_date, close as nifty_close FROM daily_bars WHERE symbol = '^NSEI' ORDER BY bar_date ASC",
                         conn, index_col="bar_date"
                     )
+                    if len(nifty_df) < 15:
+                        return {
+                            "symbol": "^NSEI",
+                            "name": "NIFTY 50 Benchmark",
+                            "type": "sector",
+                            "dates": [],
+                            "stock_rsi": [],
+                            "sector_rsi": [],
+                            "nifty_rsi": [],
+                            "spread_vs_nifty": [],
+                            "syncing": _is_syncing(),
+                            "empty": True,
+                        }
                     delta = nifty_df["nifty_close"].diff()
                     gain = delta.clip(lower=0)
                     loss = -delta.clip(upper=0)
@@ -796,11 +833,29 @@ def get_rsi_transition_series(symbol: str = "^NSEI", lookback: int = 45) -> Dict
                 )
 
                 if len(stock_df) < 15:
-                    return {"error": f"Insufficient historical bars for stock {clean}"}
+                    return {
+                        "symbol": clean,
+                        "dates": [],
+                        "stock_rsi": [],
+                        "sector_rsi": [],
+                        "nifty_rsi": [],
+                        "spread_vs_nifty": [],
+                        "syncing": _is_syncing(),
+                        "empty": True,
+                    }
 
                 merged = pd.concat([nifty_df, sector_df, stock_df], axis=1).dropna()
                 if len(merged) < 15:
-                    return {"error": f"Insufficient overlapping bars for {clean}"}
+                    return {
+                        "symbol": clean,
+                        "dates": [],
+                        "stock_rsi": [],
+                        "sector_rsi": [],
+                        "nifty_rsi": [],
+                        "spread_vs_nifty": [],
+                        "syncing": _is_syncing(),
+                        "empty": True,
+                    }
 
                 for col, rsi_col in [("nifty_close", "nifty_rsi"), ("sector_close", "sector_rsi"), ("stock_close", "stock_rsi")]:
                     delta = merged[col].diff()
