@@ -106,7 +106,12 @@ def get_stock_snapshot(symbol: str, fetch_live: bool = False) -> Dict[str, Any]:
         if isinstance(ms, dict):
             market_status = {
                 "is_open": ms.get("is_open"),
-                "status": ms.get("status") or ms.get("label"),
+                "status": (
+                    ms.get("session_label")
+                    or ms.get("session")
+                    or ms.get("status")
+                    or ms.get("label")
+                ),
             }
     except Exception:
         pass
@@ -237,11 +242,11 @@ def get_recent_filings(
     compact = [
         {
             "symbol": f.get("symbol"),
-            "company_name": f.get("company_name") or f.get("company"),
+            "company_name": f.get("companyName") or f.get("company_name") or f.get("company"),
             "exchange": f.get("exchange"),
-            "date": f.get("date") or f.get("broadcast_time"),
-            "subject": f.get("subject") or f.get("desc") or f.get("category"),
-            "attachment_url": f.get("attachment_url") or f.get("attchmntFile"),
+            "date": f.get("dateTime") or f.get("date") or f.get("broadcast_time"),
+            "subject": f.get("headline") or f.get("subject") or f.get("desc") or f.get("category"),
+            "attachment_url": f.get("attachmentUrl") or f.get("attachment_url") or f.get("attchmntFile"),
         }
         for f in (items or [])[:bounded]
     ]
@@ -276,12 +281,12 @@ def screen_rs_leaders(
     leaders = [
         {
             "symbol": s.get("symbol"),
-            "company_name": s.get("company_name"),
+            "company_name": s.get("company_name") or s.get("name"),
             "sector": s.get("sector"),
             "cmp": s.get("cmp"),
-            "rsi": s.get("rsi"),
+            "rsi": s.get("rsi") if s.get("rsi") is not None else s.get("rsi_14"),
             "rsi_spread": s.get("rsi_spread"),
-            "quadrant": s.get("quadrant_label"),
+            "quadrant": s.get("quadrant_label") or s.get("stance"),
         }
         for s in stocks_sorted[:bounded]
     ]
@@ -406,7 +411,7 @@ def get_watchlist(
                     {
                         "symbol": q.get("cleanSymbol") or q.get("symbol"),
                         "cmp": q.get("cmp"),
-                        "day_change_pct": q.get("dayChangePct"),
+                        "day_change_pct": q.get("dayChangePct") if q.get("dayChangePct") is not None else q.get("dayPct"),
                     }
                     for q in quotes[:bounded]
                 ]
@@ -442,13 +447,20 @@ def get_portfolio_summary(
 
     out = []
     for p in ports[:bounded]:
-        holdings = (p.get("holdings") or [])[:bounded]
+        compact_holdings = [
+            {
+                "symbol": h.get("symbol"),
+                "qty": h.get("qty"),
+                "avg_price": h.get("avg_price") if h.get("avg_price") is not None else h.get("avgPrice"),
+            }
+            for h in (p.get("holdings") or [])[:bounded]
+        ]
         entry: Dict[str, Any] = {
             "id": p.get("id"),
             "name": p.get("name"),
             "symbol_count": p.get("symbolCount", len(p.get("symbols") or [])),
             "symbols": (p.get("symbols") or [])[:bounded],
-            "holdings": holdings,
+            "holdings": compact_holdings,
         }
         if include_quotes and p.get("id"):
             try:
@@ -459,10 +471,10 @@ def get_portfolio_summary(
                         "symbol": q.get("cleanSymbol") or q.get("symbol"),
                         "cmp": q.get("cmp"),
                         "qty": q.get("qty"),
-                        "avg_price": q.get("avg_price"),
-                        "current_value": q.get("current_value"),
+                        "avg_price": q.get("avg_price") if q.get("avg_price") is not None else q.get("avgPrice"),
+                        "current_value": q.get("current_value") if q.get("current_value") is not None else q.get("currentValue"),
                         "pnl": q.get("pnl"),
-                        "pnl_pct": q.get("pnl_pct"),
+                        "pnl_pct": q.get("pnl_pct") if q.get("pnl_pct") is not None else q.get("pnlPct"),
                     }
                     for q in (pq.get("quotes") or [])[:bounded]
                 ]
