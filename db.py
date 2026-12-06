@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Tuple
 
+import app_paths
 from app_paths import get_data_path, get_bundle_path, get_data_dir
 
 logger = logging.getLogger("db")
@@ -21,7 +22,7 @@ logger = logging.getLogger("db")
 # Dedicated database path in data/terminal.db
 def get_db_path() -> Path:
     """Returns absolute Path to data/terminal.db, creating directory if necessary."""
-    db_p = get_data_path("terminal.db")
+    db_p = app_paths.get_data_path("terminal.db")
     db_p.parent.mkdir(parents=True, exist_ok=True)
     return db_p
 
