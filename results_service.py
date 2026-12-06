@@ -3147,7 +3147,11 @@ def get_all_listed_quarterly_results(
         cursor.execute(f"""
             SELECT COUNT(*) as total
             FROM quarterly_results q
-            LEFT JOIN symbols s ON q.symbol = s.symbol
+            LEFT JOIN symbols s
+              ON s.symbol = COALESCE(
+                  (SELECT s2.symbol FROM symbols s2 WHERE s2.symbol IN (q.symbol, q.symbol || '.NS') ORDER BY LENGTH(s2.symbol) ASC LIMIT 1),
+                  q.symbol
+              )
             LEFT JOIN technical_snapshot t ON q.symbol = t.symbol
             WHERE {where_clause}
         """, params)
@@ -3189,7 +3193,11 @@ def get_all_listed_quarterly_results(
                 t.close as cmp,
                 t.day_pct
             FROM quarterly_results q
-            LEFT JOIN symbols s ON q.symbol = s.symbol
+            LEFT JOIN symbols s
+              ON s.symbol = COALESCE(
+                  (SELECT s2.symbol FROM symbols s2 WHERE s2.symbol IN (q.symbol, q.symbol || '.NS') ORDER BY LENGTH(s2.symbol) ASC LIMIT 1),
+                  q.symbol
+              )
             LEFT JOIN technical_snapshot t ON q.symbol = t.symbol
             WHERE {where_clause}
             ORDER BY {sort_col} {direction}
@@ -3231,8 +3239,11 @@ def get_all_listed_quarterly_results(
     except Exception as e:
         logger.debug(f"Disclosures announcement price batch lookup: {e}")
 
+    sec_map = _get_canonical_sector_map()
     for d in rows_list:
         csym = str(d.get("symbol") or "").replace(".NS", "").replace(".BO", "").strip().upper()
+        if not d.get("sector") or d.get("sector") == "Other":
+            d["sector"] = sec_map.get(csym) or d.get("sector") or "Other"
         sym_bars = bars_by_sym.get(csym, [])
         cmp = d.get("cmp")
         if (cmp is None or float(cmp) <= 0) and sym_bars:

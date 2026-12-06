@@ -295,30 +295,69 @@ def get_atlas_analytics_data(force_refresh: bool = False, universe: str = "ALL_N
     now = datetime.now().timestamp()
     import quote_service
     current_version = quote_service.get_snapshot_version()
+    data_dir = str(get_data_path(""))
 
     if force_refresh or _ATLAS_CACHE.get("version", 0) != current_version:
         _ATLAS_CACHE["data"] = None
         _ATLAS_CACHE["time"] = 0
-    elif _ATLAS_CACHE.get("data") and _ATLAS_CACHE.get("universe") == universe and (now - _ATLAS_CACHE.get("time", 0)) < 60:
+    elif (
+        _ATLAS_CACHE.get("data")
+        and _ATLAS_CACHE.get("universe") == universe
+        and _ATLAS_CACHE.get("data_dir") == data_dir
+        and (now - _ATLAS_CACHE.get("time", 0)) < 60
+    ):
         return _ATLAS_CACHE["data"]
 
-    # 1. Load broad constituents, quote cache, shareholding cache, and master list
+    # 1. Load broad constituents, quote cache, technicals SSOT, shareholding cache, and master list
     bse500 = _load_json_file("index_cache_BSE-500.json") or {}
     constituents = bse500.get("data", {}).get("constituents", [])
 
-    # Scope constituents to selected universe
+    u_syms: Optional[set] = None
     if universe:
         try:
             with db.get_db_connection() as conn:
-                u_syms = set(db.get_universe_symbols(conn, universe))
-                if u_syms:
-                    filtered_consts = [c for c in constituents if (c.get("cleanSymbol") in u_syms or c.get("symbol", "").replace(".NS", "").replace(".BO", "") in u_syms)]
+                loaded_u = db.get_universe_symbols(conn, universe)
+                if loaded_u:
+                    u_syms = set(loaded_u)
+                    filtered_consts = [
+                        c for c in constituents
+                        if (c.get("cleanSymbol") in u_syms or c.get("symbol", "").replace(".NS", "").replace(".BO", "").strip().upper() in u_syms)
+                    ]
                     if filtered_consts:
                         constituents = filtered_consts
         except Exception as e:
             logger.debug(f"Atlas universe filter: {e}")
 
     quotes_cache = _load_json_file("atlas_quotes_cache.json") or {}
+
+    tech_map: Dict[str, Dict[str, Any]] = {}
+    try:
+        import market_data_engine
+        tech_map = market_data_engine.get_all_universe_technicals() or {}
+        for t_sym, t_rec in tech_map.items():
+            clean_t = t_sym.replace(".NS", "").replace(".BO", "").strip().upper()
+            if not clean_t or clean_t.startswith("^"):
+                continue
+            if clean_t not in quotes_cache and f"{clean_t}.NS" not in quotes_cache:
+                quotes_cache[clean_t] = {
+                    "symbol": f"{clean_t}.NS",
+                    "raw_symbol": f"{clean_t}.NS",
+                    "cleanSymbol": clean_t,
+                    "cmp": t_rec.get("cmp"),
+                    "prev_close": t_rec.get("prev_close"),
+                    "day_pct": t_rec.get("day_pct"),
+                    "week_pct": t_rec.get("week_pct"),
+                    "month_pct": t_rec.get("month_pct"),
+                    "high52": t_rec.get("high52"),
+                    "low52": t_rec.get("low52"),
+                    "ema_20": t_rec.get("ema_20"),
+                    "ema_50": t_rec.get("ema_50"),
+                    "ema_200": t_rec.get("ema_200"),
+                    "ema_40w": t_rec.get("ema_40w"),
+                    "vol_multiplier": t_rec.get("vol_multiplier"),
+                }
+    except Exception as e:
+        logger.debug(f"Could not merge market_data_engine technicals in atlas_service: {e}")
 
     # Synchronize with live quote service memory cache via thread-safe getter
     try:
@@ -358,6 +397,8 @@ def get_atlas_analytics_data(force_refresh: bool = False, universe: str = "ALL_N
         clean = sym_key.replace(".NS", "").replace(".BO", "").strip().upper()
         if not clean or clean in seen_symbols:
             continue
+        if u_syms is not None and clean not in u_syms:
+            continue
 
         cmp_val = _safe_float(q.get("cmp"), 0.0)
         if cmp_val <= 0:
@@ -384,12 +425,13 @@ def get_atlas_analytics_data(force_refresh: bool = False, universe: str = "ALL_N
             pass
 
         # Look up genuine indicators from market_data_engine SSOT
-        tech = {}
-        try:
-            import market_data_engine
-            tech = market_data_engine.get_symbol_technicals(clean) or {}
-        except Exception:
-            pass
+        tech = tech_map.get(clean)
+        if tech is None:
+            try:
+                import market_data_engine
+                tech = market_data_engine.get_symbol_technicals(clean) or {}
+            except Exception:
+                tech = {}
 
         week_pct = _safe_float(tech.get("week_pct"), _safe_float(q.get("week_pct") if "week_pct" in q else q.get("weekPct"), day_pct))
         month_pct = _safe_float(tech.get("month_pct"), _safe_float(q.get("month_pct") if "month_pct" in q else q.get("monthPct"), week_pct))
@@ -432,7 +474,8 @@ def get_atlas_analytics_data(force_refresh: bool = False, universe: str = "ALL_N
         dist_from_high52 = round(((high52 - cmp_val) / max(0.01, high52)) * 100, 2) if high52 else None
         dist_above_low52 = round(((cmp_val - low52) / max(0.01, low52)) * 100, 2) if low52 else None
 
-        name_val = q.get("name") or master_map.get(clean, {}).get("name") or clean
+        raw_name = q.get("name")
+        name_val = (raw_name if raw_name and raw_name != clean else None) or master_map.get(clean, {}).get("name") or clean
 
         active_stocks.append({
             "symbol": clean,
@@ -486,12 +529,15 @@ def get_atlas_analytics_data(force_refresh: bool = False, universe: str = "ALL_N
             "at_52w_high": (cmp_val / max(0.01, high52)) >= 0.975,
             "at_52w_low": (cmp_val / max(0.01, low52)) <= 1.025,
             "vol_multiplier": vol_mult,
+            "return_1y": _safe_float(tech.get("return_1y"), None),
         })
 
     # Also incorporate BSE-500 constituents if not yet added
     for c in constituents:
         clean = (c.get("cleanSymbol") or c.get("symbol", "").replace(".NS", "").replace(".BO", "")).strip().upper()
         if not clean or clean in seen_symbols:
+            continue
+        if u_syms is not None and clean not in u_syms:
             continue
 
         cmp_val = _safe_float(c.get("cmp"), 0.0)
@@ -503,12 +549,13 @@ def get_atlas_analytics_data(force_refresh: bool = False, universe: str = "ALL_N
         day_pct = _safe_float(c.get("dayPct"), 0.0)
 
         # Look up genuine indicators from market_data_engine SSOT
-        tech = {}
-        try:
-            import market_data_engine
-            tech = market_data_engine.get_symbol_technicals(clean) or {}
-        except Exception:
-            pass
+        tech = tech_map.get(clean)
+        if tech is None:
+            try:
+                import market_data_engine
+                tech = market_data_engine.get_symbol_technicals(clean) or {}
+            except Exception:
+                tech = {}
 
         week_pct = _safe_float(tech.get("week_pct"), _safe_float(c.get("weekPct"), day_pct))
         month_pct = _safe_float(tech.get("month_pct"), _safe_float(c.get("monthPct"), week_pct))
@@ -1195,7 +1242,7 @@ def get_atlas_analytics_data(force_refresh: bool = False, universe: str = "ALL_N
                 "month_pct": s["month_pct"],
                 "quarter_pct": bse_ret_map.get(s["symbol"], {}).get("quarter_pct"),
                 "half_pct": bse_ret_map.get(s["symbol"], {}).get("half_pct"),
-                "year_pct": bse_ret_map.get(s["symbol"], {}).get("year_pct"),
+                "year_pct": bse_ret_map.get(s["symbol"], {}).get("year_pct") if bse_ret_map.get(s["symbol"], {}).get("year_pct") is not None else s.get("return_1y"),
                 "mcap_cr": s["mcap_cr"]
             }
             for s in active_stocks
@@ -1337,4 +1384,6 @@ def get_atlas_analytics_data(force_refresh: bool = False, universe: str = "ALL_N
         _ATLAS_CACHE["data"] = cleaned_payload
         _ATLAS_CACHE["time"] = now
         _ATLAS_CACHE["version"] = current_version
+        _ATLAS_CACHE["universe"] = universe
+        _ATLAS_CACHE["data_dir"] = data_dir
     return cleaned_payload

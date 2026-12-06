@@ -366,17 +366,23 @@ def calculate_rsi_analytics(universe: str = "ALL_NSE_EQ") -> Dict[str, Any]:
     nifty_weekly = nifty_close_d.resample("W-FRI").last().dropna()
     piv_close_w = piv_close_d.resample("W-FRI").last().dropna()
 
-    # Equal-Weighted Broad Universe Daily & Weekly Indices (mean of all 500 universe equities)
+    # Equal-Weighted Broad Universe Daily & Weekly Indices across active universe equities
     # Eliminates mega-cap index skew from cap-weighted ^NSEI so sector RRG distributes naturally around 100
-    eq_ret_d = piv_close_d.pct_change(fill_method=None).mean(axis=1).fillna(0.0)
+    universe_cols = [s for s in stock_meta if s in returns_d.columns]
+    eq_ret_src = returns_d[universe_cols] if universe_cols else returns_d
+    eq_ret_d = eq_ret_src.mean(axis=1).fillna(0.0)
     broad_universe_d = pd.Series((1.0 + eq_ret_d).cumprod() * 100.0, index=piv_close_d.index)
     broad_universe_w = broad_universe_d.resample("W-FRI").last().dropna()
 
-    # Precalculate per-stock Wilder RSI (Daily 14)
+    # Precalculate per-stock Wilder RSI (Daily 14) and 50-EMA flag once
     stock_rsi_map = {}
     for s in piv_close_d.columns:
         s_closes = piv_close_d[s].dropna().tolist()
         stock_rsi_map[s] = compute_rsi(s_closes[-30:], period=14)
+    above_50ema_map = (
+        (piv_close_d.iloc[-1] >= piv_close_d.ewm(span=50).mean().iloc[-1]).to_dict()
+        if len(piv_close_d) > 0 else {}
+    )
 
     # Build Multi-Mode Data Structure
     MODELS_SPEC = {
@@ -426,6 +432,7 @@ def calculate_rsi_analytics(universe: str = "ALL_NSE_EQ") -> Dict[str, Any]:
             bm_s = nifty_weekly if is_w else nifty_close_d
             bm_rrg = broad_universe_w if is_w else broad_universe_d
             stk_piv = piv_close_w if is_w else piv_close_d
+            stk_date_strs = [d.strftime("%Y-%m-%d") for d in stk_piv.index]
 
             sectors_list = []
             stocks_by_sec = {}
@@ -528,12 +535,12 @@ def calculate_rsi_analytics(universe: str = "ALL_NSE_EQ") -> Dict[str, Any]:
                     stk_quad, stk_qlabel, stk_qcolor = _classify_quadrant(stk_x, stk_y, cx, cy)
 
                     stk_trail = []
-                    for idx in range(-min(6, len(sx_s)), 0):
-                        dt_str = sx_s.index[idx].strftime("%Y-%m-%d")
+                    n_stk_pts = min(6, len(sx_s))
+                    for idx in range(-n_stk_pts, 0):
                         stk_trail.append({
                             "x": round(float(sx_s.iloc[idx]), 2),
                             "y": round(float(sy_s.iloc[idx]), 2),
-                            "date": dt_str
+                            "date": stk_date_strs[idx]
                         })
 
                     drilldown_stocks.append({
@@ -556,7 +563,7 @@ def calculate_rsi_analytics(universe: str = "ALL_NSE_EQ") -> Dict[str, Any]:
                         "meta": {
                             "mcap_cr": sm.get("mcap_cr", 0.0),
                             "rsi_14": stock_rsi_map.get(s, 50.0),
-                            "above_50ema": bool(piv_close_d[s].iloc[-1] >= piv_close_d[s].ewm(span=50).mean().iloc[-1]) if s in piv_close_d.columns else True
+                            "above_50ema": bool(above_50ema_map.get(s, True))
                         },
                         "trail": stk_trail
                     })
@@ -671,9 +678,15 @@ def clear_rsi_cache():
 def get_rsi_summary(force_refresh: bool = False, universe: str = "ALL_NSE_EQ") -> Dict[str, Any]:
     """Returns cached or freshly computed RSI relative strength payload."""
     now = time.time()
+    data_dir = str(get_data_path(""))
     if force_refresh:
         clear_rsi_cache()
-    elif _RSI_CACHE["data"] and _RSI_CACHE.get("universe") == universe and (now - _RSI_CACHE["time"] < RSI_CACHE_TTL):
+    elif (
+        _RSI_CACHE["data"]
+        and _RSI_CACHE.get("universe") == universe
+        and _RSI_CACHE.get("data_dir") == data_dir
+        and (now - _RSI_CACHE["time"] < RSI_CACHE_TTL)
+    ):
         return _RSI_CACHE["data"]
 
     data = calculate_rsi_analytics(universe=universe)
@@ -681,6 +694,7 @@ def get_rsi_summary(force_refresh: bool = False, universe: str = "ALL_NSE_EQ") -
         _RSI_CACHE["data"] = data
         _RSI_CACHE["time"] = now
         _RSI_CACHE["universe"] = universe
+        _RSI_CACHE["data_dir"] = data_dir
     return data
 
 

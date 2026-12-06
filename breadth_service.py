@@ -197,11 +197,17 @@ _BREADTH_SERIES_CACHE: Dict[str, Any] = {"data": None, "time": 0.0}
 
 def _get_cached_breadth_series() -> Dict[str, List[Dict[str, Any]]]:
     now = time.time()
-    if _BREADTH_SERIES_CACHE["data"] and (now - _BREADTH_SERIES_CACHE["time"] < 300.0):
+    data_dir = str(get_data_path(""))
+    if (
+        _BREADTH_SERIES_CACHE["data"]
+        and _BREADTH_SERIES_CACHE.get("data_dir") == data_dir
+        and (now - _BREADTH_SERIES_CACHE["time"] < 300.0)
+    ):
         return _BREADTH_SERIES_CACHE["data"]
     res = _build_breadth_series_from_bars()
     _BREADTH_SERIES_CACHE["data"] = res
     _BREADTH_SERIES_CACHE["time"] = now
+    _BREADTH_SERIES_CACHE["data_dir"] = data_dir
     return res
 
 
@@ -502,69 +508,70 @@ def _load_universe_constituents(universe: str = "ALL_NSE_EQ") -> List[Dict[str, 
         except Exception:
             pass
 
-    # Reliable fallback directly from market_data_engine if caches are missing
-    if not tracked_map:
-        try:
-            import market_data_engine
-            import csv
-            from app_paths import get_bundle_path
-            techs = market_data_engine.get_all_universe_technicals()
-            val_p = get_bundle_path("constituents_valuation.json")
-            val_map = {}
-            if val_p.exists():
-                try:
-                    with open(val_p, "r", encoding="utf-8") as f:
-                        val_map = json.load(f)
-                except Exception:
-                    pass
-            csv_p = get_bundle_path("ind_nifty500list.csv")
-            csv_map = {}
-            if csv_p.exists():
-                try:
-                    with open(csv_p, "r", encoding="utf-8") as f:
-                        reader = csv.DictReader(f)
-                        for row in reader:
-                            s_code = row.get("Symbol", "").strip()
-                            if s_code:
-                                csv_map[s_code] = row
-                except Exception:
-                    pass
-
+    # Merge all universe technicals from market_data_engine SSOT (ensures full ~2,618 NSE universe)
+    try:
+        techs = market_data_engine.get_all_universe_technicals()
+        if techs:
+            meta_map = market_data_engine.get_universe_metadata_map()
             for sym, t in techs.items():
-                clean = sym.replace(".NS", "").replace(".BO", "").strip().upper()
-                v = val_map.get(f"{clean}.NS") or val_map.get(clean) or {}
-                c = csv_map.get(clean) or {}
+                clean = db.normalize_symbol(sym)
+                if not clean or clean.startswith("^"):
+                    continue
                 cmp_val = float(t.get("cmp") or 0.0)
                 if cmp_val <= 0:
                     continue
-                tracked_map[clean] = {
-                    "symbol": f"{clean}.NS",
-                    "cleanSymbol": clean,
-                    "name": c.get("Company Name") or clean,
-                    "sector": v.get("sector") or c.get("Industry") or "General",
-                    "industry": c.get("Industry") or v.get("sector") or "General",
-                    "cmp": cmp_val,
-                    "prev_close": float(t.get("prev_close") or cmp_val),
-                    "dayChange": round(cmp_val - float(t.get("prev_close") or cmp_val), 2),
-                    "dayPct": float(t.get("day_pct") or 0.0),
-                    "weekPct": float(t.get("week_pct") or 0.0),
-                    "monthPct": float(t.get("month_pct") or 0.0),
-                    "mcapCr": float(v.get("mcap_cr") or 0.0),
-                    "mcapLakhCr": round(float(v.get("mcap_cr") or 0.0) / 100000.0, 2),
-                    "pe": v.get("pe"),
-                    "pb": v.get("pb"),
-                    "roe": v.get("roe"),
-                    "dma_20": float(t.get("dma_20") or cmp_val),
-                    "dma_50": float(t.get("dma_50") or cmp_val),
-                    "dma_200": float(t.get("dma_200") or cmp_val),
-                    "high52": float(t.get("high52") or cmp_val),
-                    "low52": float(t.get("low52") or cmp_val),
-                    "rsi_14": float(t.get("rsi_14") or 50.0),
-                    "vol_multiplier": float(t.get("vol_multiplier") or 1.0),
-                    "sparkline": []
-                }
-        except Exception as e:
-            logger.warning(f"Error loading universe technicals in breadth_service: {e}")
+                meta = meta_map.get(clean) or {}
+                resolved_name = meta.get("name") or clean
+                resolved_sec = meta.get("sector") or "General"
+                resolved_ind = meta.get("industry") or resolved_sec
+                resolved_mcap = float(meta.get("mcap_cr") or 0.0)
+                resolved_pe = meta.get("pe")
+                resolved_pb = meta.get("pb")
+                resolved_roe = meta.get("roe")
+
+                if clean not in tracked_map:
+                    tracked_map[clean] = {
+                        "symbol": f"{clean}.NS",
+                        "cleanSymbol": clean,
+                        "name": resolved_name,
+                        "sector": resolved_sec,
+                        "industry": resolved_ind,
+                        "cmp": cmp_val,
+                        "prev_close": float(t.get("prev_close") or cmp_val),
+                        "dayChange": round(cmp_val - float(t.get("prev_close") or cmp_val), 2),
+                        "dayPct": float(t.get("day_pct") or 0.0),
+                        "weekPct": float(t.get("week_pct") or 0.0),
+                        "monthPct": float(t.get("month_pct") or 0.0),
+                        "mcapCr": resolved_mcap,
+                        "mcapLakhCr": round(resolved_mcap / 100000.0, 2),
+                        "pe": resolved_pe,
+                        "pb": resolved_pb,
+                        "roe": resolved_roe,
+                        "dma_20": float(t.get("dma_20") or cmp_val),
+                        "dma_50": float(t.get("dma_50") or cmp_val),
+                        "dma_200": float(t.get("dma_200") or cmp_val),
+                        "high52": float(t.get("high52") or cmp_val),
+                        "low52": float(t.get("low52") or cmp_val),
+                        "rsi_14": float(t.get("rsi_14") or 50.0),
+                        "vol_multiplier": float(t.get("vol_multiplier") or 1.0),
+                        "sparkline": []
+                    }
+                else:
+                    existing = tracked_map[clean]
+                    if not existing.get("name") or existing.get("name") == clean:
+                        existing["name"] = resolved_name
+                    if not existing.get("sector") or existing.get("sector") in ("General", "Equities", "Diversified"):
+                        if resolved_sec not in ("General", "Equities", "Diversified"):
+                            existing["sector"] = resolved_sec
+                    if (not existing.get("mcapCr") or float(existing.get("mcapCr") or 0.0) <= 0.0) and resolved_mcap > 0:
+                        existing["mcapCr"] = resolved_mcap
+                        existing["mcapLakhCr"] = round(resolved_mcap / 100000.0, 2)
+                    if existing.get("pe") is None and resolved_pe is not None:
+                        existing["pe"] = resolved_pe
+                    if existing.get("roe") is None and resolved_roe is not None:
+                        existing["roe"] = resolved_roe
+    except Exception as e:
+        logger.warning(f"Error loading universe technicals in breadth_service: {e}")
 
     # Scoping by requested universe
     if universe:
@@ -611,13 +618,20 @@ def get_sector_ema_breadth_timeseries(
     try:
         with db.get_db_connection() as conn:
             sym_rows = conn.execute(
-                "SELECT symbol, sector FROM symbols WHERE is_active = 1 AND sector IS NOT NULL AND sector != ''"
+                "SELECT symbol, sector FROM symbols WHERE is_active = 1"
             ).fetchall()
+        ind_map = {}
+        try:
+            import atlas_service
+            ind_map = atlas_service.get_industry_mapping()
+        except Exception:
+            pass
         sym_sector: Dict[str, str] = {}
         for r in sym_rows:
-            clean = str(r["symbol"]).replace(".NS", "").replace(".BO", "").strip().upper()
-            if clean and clean not in sym_sector:
-                sym_sector[clean] = str(r["sector"]).strip()
+            clean = db.normalize_symbol(r["symbol"])
+            sec = str(r["sector"] or "").strip() or ind_map.get(clean, "")
+            if clean and sec and sec not in ("General", "Equities", "Diversified") and clean not in sym_sector:
+                sym_sector[clean] = sec
 
         if not sym_sector:
             return {"dates": [], "series": [], "ema": ema_key, "syncing": _is_syncing(), "meta": {"source": "terminal.db", "as_of": None, "freshness": "unavailable"}}
@@ -720,32 +734,81 @@ def get_sector_ema_breadth_timeseries(
 
 def get_sector_40w_ema_breadth(universe: str = "ALL_NSE_EQ") -> List[Dict[str, Any]]:
     """
-    SQL aggregation grouping above_40w_ema by sector across selected universe:
+    Aggregates above_40w_ema by sector across selected universe:
     Answers: 'Which Sector Has Highest % of Stocks Above Their 40W EMA?'
     """
     try:
         with db.get_db_connection() as conn:
             cursor = conn.cursor()
-            u_syms = db.get_universe_symbols(conn, universe)
+            u_syms = set(db.get_universe_symbols(conn, universe))
             if not u_syms:
                 return []
-            placeholders = ",".join(["?"] * len(u_syms))
-            cursor.execute(f"""
-                SELECT 
-                    COALESCE(s.sector, 'Other') as sector,
-                    COUNT(*) as total_stocks,
-                    SUM(CASE WHEN t.above_40w_ema = 1 THEN 1 ELSE 0 END) as above_40w_count,
-                    SUM(CASE WHEN t.above_40w_ema = 0 THEN 1 ELSE 0 END) as below_40w_count,
-                    ROUND(100.0 * SUM(CASE WHEN t.above_40w_ema = 1 THEN 1 ELSE 0 END) / COUNT(*), 1) as pct_above_40w,
-                    ROUND(AVG(t.rsi_14), 1) as avg_rsi,
-                    ROUND(AVG(t.day_pct), 2) as avg_day_pct
-                FROM symbols s
-                JOIN technical_snapshot t ON s.symbol = t.symbol
-                WHERE s.symbol IN ({placeholders}) AND s.sector IS NOT NULL AND s.sector != ''
-                GROUP BY s.sector
-                ORDER BY pct_above_40w DESC;
-            """, u_syms)
-            return [dict(r) for r in cursor.fetchall()]
+            sym_rows = cursor.execute(
+                "SELECT symbol, sector FROM symbols WHERE is_active = 1"
+            ).fetchall()
+            snap_rows = cursor.execute(
+                "SELECT symbol, above_40w_ema, rsi_14, day_pct FROM technical_snapshot"
+            ).fetchall()
+
+        ind_map = {}
+        try:
+            import atlas_service
+            ind_map = atlas_service.get_industry_mapping()
+        except Exception:
+            pass
+
+        sym_sector: Dict[str, str] = {}
+        for r in sym_rows:
+            clean = db.normalize_symbol(r["symbol"])
+            sec = str(r["sector"] or "").strip() or ind_map.get(clean, "")
+            if clean and sec and clean not in sym_sector:
+                sym_sector[clean] = sec
+
+        snap_by_clean: Dict[str, Dict[str, Any]] = {}
+        for r in snap_rows:
+            clean = db.normalize_symbol(r["symbol"])
+            if clean and clean in u_syms and clean not in snap_by_clean:
+                snap_by_clean[clean] = dict(r)
+
+        agg: Dict[str, Dict[str, Any]] = {}
+        for clean, t in snap_by_clean.items():
+            sec = sym_sector.get(clean) or ind_map.get(clean) or ""
+            if not sec:
+                continue
+            bucket = agg.setdefault(sec, {
+                "sector": sec,
+                "total_stocks": 0,
+                "above_40w_count": 0,
+                "below_40w_count": 0,
+                "rsi_vals": [],
+                "day_vals": [],
+            })
+            bucket["total_stocks"] += 1
+            if int(t.get("above_40w_ema") or 0) == 1:
+                bucket["above_40w_count"] += 1
+            else:
+                bucket["below_40w_count"] += 1
+            if t.get("rsi_14") is not None:
+                bucket["rsi_vals"].append(float(t["rsi_14"]))
+            if t.get("day_pct") is not None:
+                bucket["day_vals"].append(float(t["day_pct"]))
+
+        out = []
+        for b in agg.values():
+            tot = b["total_stocks"]
+            if tot <= 0:
+                continue
+            out.append({
+                "sector": b["sector"],
+                "total_stocks": tot,
+                "above_40w_count": b["above_40w_count"],
+                "below_40w_count": b["below_40w_count"],
+                "pct_above_40w": round(100.0 * b["above_40w_count"] / tot, 1),
+                "avg_rsi": round(sum(b["rsi_vals"]) / len(b["rsi_vals"]), 1) if b["rsi_vals"] else None,
+                "avg_day_pct": round(sum(b["day_vals"]) / len(b["day_vals"]), 2) if b["day_vals"] else None,
+            })
+        out.sort(key=lambda x: (x["pct_above_40w"], x["total_stocks"]), reverse=True)
+        return out
     except Exception as e:
         logger.warning(f"Error computing sector 40w breadth: {e}")
         return []
@@ -865,6 +928,12 @@ def calculate_market_breadth(universe: str = "ALL_NSE_EQ") -> Dict[str, Any]:
     valid_constituents = [c for c in constituents if c.get("cmp") and float(c.get("cmp")) > 0]
     valid_constituents.sort(key=lambda x: float(x.get("mcapCr") or 0.0), reverse=True)
 
+    tech_map: Dict[str, Dict[str, Any]] = {}
+    try:
+        tech_map = market_data_engine.get_all_universe_technicals()
+    except Exception:
+        pass
+
     for rank_idx, c in enumerate(valid_constituents):
         cmp = c.get("cmp")
 
@@ -881,12 +950,12 @@ def calculate_market_breadth(universe: str = "ALL_NSE_EQ") -> Dict[str, Any]:
         l52 = float(c.get("low52") or cmp)
 
         # Accurate Exponential Moving Averages (EMA 20, 50, 200) from SSOT engine
-        tech_rec = None
-        try:
-            import market_data_engine
-            tech_rec = market_data_engine.get_symbol_technicals(sym)
-        except Exception:
-            pass
+        tech_rec = tech_map.get(sym)
+        if tech_rec is None:
+            try:
+                tech_rec = market_data_engine.get_symbol_technicals(sym)
+            except Exception:
+                tech_rec = None
 
         sp = c.get("sparklines") or {}
         sp_1m = sp.get("1m") or []
@@ -1695,8 +1764,10 @@ def calculate_market_breadth(universe: str = "ALL_NSE_EQ") -> Dict[str, Any]:
 
 def clear_breadth_cache():
     """Explicitly clears the in-memory market breadth calculation cache."""
-    global _BREADTH_CACHE
+    global _BREADTH_CACHE, _BREADTH_SERIES_CACHE
     _BREADTH_CACHE = {"data": None, "time": 0}
+    _BREADTH_SERIES_CACHE = {"data": None, "time": 0.0}
+    _SECTOR_EMA_TS_CACHE.clear()
 
 
 def get_market_breadth_data(force_refresh: bool = False, universe: str = "ALL_NSE_EQ") -> Dict[str, Any]:
@@ -1708,10 +1779,16 @@ def get_market_breadth_data(force_refresh: bool = False, universe: str = "ALL_NS
     effective_ttl = BREADTH_CACHE_TTL if is_open else 43200.0  # 12 hours off-market!
     cache_key = f"closing_breadth_{universe}.json"
     disk_cache_file = get_data_path(cache_key)
+    data_dir = str(get_data_path(""))
 
     if force_refresh or (is_open and _BREADTH_CACHE.get("version", 0) != snap_version and (now - _BREADTH_CACHE["time"] >= 15.0)):
         clear_breadth_cache()
-    elif _BREADTH_CACHE["data"] and _BREADTH_CACHE.get("universe") == universe and (now - _BREADTH_CACHE["time"] < effective_ttl):
+    elif (
+        _BREADTH_CACHE["data"]
+        and _BREADTH_CACHE.get("universe") == universe
+        and _BREADTH_CACHE.get("data_dir") == data_dir
+        and (now - _BREADTH_CACHE["time"] < effective_ttl)
+    ):
         return _BREADTH_CACHE["data"]
 
     data = calculate_market_breadth(universe=universe)
@@ -1720,6 +1797,7 @@ def get_market_breadth_data(force_refresh: bool = False, universe: str = "ALL_NS
         _BREADTH_CACHE["time"] = now
         _BREADTH_CACHE["version"] = snap_version
         _BREADTH_CACHE["universe"] = universe
+        _BREADTH_CACHE["data_dir"] = data_dir
         try:
             with open(disk_cache_file, "w") as f:
                 json.dump(data, f)

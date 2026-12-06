@@ -196,48 +196,106 @@ def sync_eod() -> int:
         return 0
 
 
-def sync_fundamentals(symbols: Optional[List[str]] = None) -> int:
+def sync_fundamentals(
+    symbols: Optional[List[str]] = None,
+    batch_size: int = 200,
+    timeout_seconds: Optional[float] = 180.0,
+) -> int:
     """
     Job 3: Batched refresh of valuation metrics (market cap, PE, PB, EV/EBITDA, ROE, ROCE) into fundamentals table.
+    Prioritizes watchlists and index constituents first, then all active MAINBOARD equities in symbols.
     Routes strictly through market_data_engine.
     """
     job_id = db.start_sync_job("fundamentals")
     rows_updated = 0
     now_iso = datetime.now(IST).isoformat()
+    started_ts = time.monotonic()
 
     try:
         with db.get_db_connection() as conn:
             cursor = conn.cursor()
 
             if not symbols:
-                # Target active constituents from NIFTY 500 & watchlists
+                ordered_symbols: List[str] = []
+                seen = set()
+
+                def _add_rows(rows):
+                    for r in rows:
+                        clean = db.normalize_symbol(r["symbol"])
+                        if clean and not clean.startswith("^") and clean not in seen:
+                            seen.add(clean)
+                            ordered_symbols.append(clean)
+
+                # Priority 1: Watchlist & portfolio holdings
                 cursor.execute("""
-                    SELECT DISTINCT symbol FROM index_constituents
-                    UNION
                     SELECT DISTINCT symbol FROM watchlist_items
-                    LIMIT 200;
+                    UNION
+                    SELECT DISTINCT symbol FROM portfolio_holdings;
                 """)
-                symbols = [r["symbol"].replace(".NS", "").replace(".BO", "") for r in cursor.fetchall()]
+                _add_rows(cursor.fetchall())
+
+                # Priority 2: Index constituents (NIFTY 500, NIFTY 100, MIDCAP 100)
+                cursor.execute("SELECT DISTINCT symbol FROM index_constituents;")
+                _add_rows(cursor.fetchall())
+
+                # Priority 3: All active MAINBOARD equities (missing/stale fundamentals first)
+                cursor.execute("""
+                    SELECT s.symbol
+                    FROM symbols s
+                    LEFT JOIN fundamentals f
+                      ON f.symbol = REPLACE(REPLACE(UPPER(TRIM(s.symbol)), '.NS', ''), '.BO', '')
+                    WHERE s.segment = 'MAINBOARD' AND s.is_active = 1
+                    ORDER BY CASE WHEN f.market_cap_cr IS NULL OR f.market_cap_cr <= 0 THEN 0 ELSE 1 END ASC,
+                             COALESCE(f.updated_at, '') ASC,
+                             s.symbol ASC;
+                """)
+                _add_rows(cursor.fetchall())
+                symbols = ordered_symbols
+            else:
+                symbols = list(dict.fromkeys(
+                    db.normalize_symbol(s) for s in symbols if s and db.normalize_symbol(s)
+                ))
 
             import market_data_engine
-            fund_map = market_data_engine.fetch_ticker_fundamentals(symbols)
-            for s, f in fund_map.items():
-                mcap_cr = f.get("market_cap_cr")
-                pe = f.get("pe")
-                pb = f.get("pb")
-                cursor.execute("""
-                    INSERT INTO fundamentals (symbol, market_cap_cr, pe, pb, source, as_of, updated_at)
-                    VALUES (?, ?, ?, ?, 'market_data_engine', ?, ?)
-                    ON CONFLICT(symbol) DO UPDATE SET
-                        market_cap_cr = excluded.market_cap_cr,
-                        pe = excluded.pe,
-                        pb = excluded.pb,
-                        source = excluded.source,
-                        as_of = excluded.as_of,
-                        updated_at = excluded.updated_at
-                """, (s, mcap_cr, pe, pb, now_iso[:10], now_iso))
-                rows_updated += 1
-            conn.commit()
+            step = max(1, int(batch_size or 200))
+            for i in range(0, len(symbols), step):
+                if timeout_seconds and timeout_seconds > 0 and i > 0 and (time.monotonic() - started_ts) >= timeout_seconds:
+                    logger.info(
+                        f"sync_fundamentals reached timeout budget ({timeout_seconds}s) after {rows_updated} rows; remaining symbols will sync on next pass."
+                    )
+                    break
+
+                batch = symbols[i:i + step]
+                fund_map = market_data_engine.fetch_ticker_fundamentals(batch)
+                if not fund_map:
+                    continue
+
+                upsert_rows = [
+                    (
+                        db.normalize_symbol(s),
+                        f.get("market_cap_cr"),
+                        f.get("pe"),
+                        f.get("pb"),
+                        now_iso[:10],
+                        now_iso,
+                    )
+                    for s, f in fund_map.items()
+                    if db.normalize_symbol(s)
+                ]
+                if upsert_rows:
+                    cursor.executemany("""
+                        INSERT INTO fundamentals (symbol, market_cap_cr, pe, pb, source, as_of, updated_at)
+                        VALUES (?, ?, ?, ?, 'market_data_engine', ?, ?)
+                        ON CONFLICT(symbol) DO UPDATE SET
+                            market_cap_cr = COALESCE(excluded.market_cap_cr, fundamentals.market_cap_cr),
+                            pe = COALESCE(excluded.pe, fundamentals.pe),
+                            pb = COALESCE(excluded.pb, fundamentals.pb),
+                            source = excluded.source,
+                            as_of = excluded.as_of,
+                            updated_at = excluded.updated_at
+                    """, upsert_rows)
+                    conn.commit()
+                    rows_updated += len(upsert_rows)
 
         db.finish_sync_job(job_id, "SUCCESS", rows_updated=rows_updated)
         return rows_updated

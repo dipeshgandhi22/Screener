@@ -808,23 +808,30 @@ def run_migrations():
                 logger.error(f"Error seeding technical_snapshot from market_cache.db: {e}")
 
 
+def normalize_symbol(symbol: str) -> str:
+    """Normalizes an NSE/BSE symbol by stripping exchange suffixes (.NS/.BO) and uppercasing."""
+    return str(symbol or "").replace(".NS", "").replace(".BO", "").strip().upper()
+
+
 def get_universe_symbols(conn: sqlite3.Connection, universe_type: str = "ALL_NSE_EQ") -> List[str]:
     """
-    Returns list of uppercase equity symbols matching the selected universe scope:
+    Returns deduplicated list of uppercase equity symbols (without .NS/.BO) matching the selected universe scope:
     - ALL_NSE_EQ: Active Mainboard Equities (default)
     - ALL_NSE_PLUS_SME: Active Mainboard + SME Equities
     - LIQUID_1CR: Equities with 20-day average turnover >= ₹1 Crore
     - NIFTY_500: Nifty 500 Index constituents
     """
     cursor = conn.cursor()
-    u = (universe_type or "ALL_NSE_EQ").strip().upper()
+    u = (universe_type or "ALL_NSE_EQ").strip().upper().replace(" ", "_")
     if u == "NIFTY_500":
         cursor.execute("SELECT DISTINCT symbol FROM index_constituents WHERE index_name = 'NIFTY 500';")
     elif u == "LIQUID_1CR":
         cursor.execute("""
             SELECT DISTINCT t.symbol 
             FROM technical_snapshot t
-            JOIN symbols s ON t.symbol = s.symbol
+            JOIN symbols s
+              ON REPLACE(REPLACE(UPPER(TRIM(s.symbol)), '.NS', ''), '.BO', '') =
+                 REPLACE(REPLACE(UPPER(TRIM(t.symbol)), '.NS', ''), '.BO', '')
             WHERE t.avg_turnover_20d_cr >= 1.0 AND s.is_active = 1;
         """)
     elif u == "ALL_NSE_PLUS_SME":
@@ -833,12 +840,12 @@ def get_universe_symbols(conn: sqlite3.Connection, universe_type: str = "ALL_NSE
         cursor.execute("SELECT DISTINCT symbol FROM symbols WHERE segment = 'MAINBOARD' AND is_active = 1;")
     
     rows = cursor.fetchall()
-    syms = [r["symbol"] for r in rows if r["symbol"]]
+    syms = list(dict.fromkeys(normalize_symbol(r["symbol"]) for r in rows if r["symbol"]))
     if not syms and u == "NIFTY_500":
         # Fallback to symbols if index_constituents table is still populating
         cursor.execute("SELECT DISTINCT symbol FROM symbols WHERE is_active = 1 LIMIT 500;")
-        syms = [r["symbol"] for r in cursor.fetchall() if r["symbol"]]
-    return syms
+        syms = list(dict.fromkeys(normalize_symbol(r["symbol"]) for r in cursor.fetchall() if r["symbol"]))
+    return [s for s in syms if s]
 
 
 # ============================================================================

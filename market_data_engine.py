@@ -11,9 +11,11 @@ Single Source of Truth (SSOT) managing:
 """
 
 import os
+import math
 import sqlite3
 import logging
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, date, timedelta
 from zoneinfo import ZoneInfo
 from pathlib import Path
@@ -123,7 +125,33 @@ _DB_LOCK = threading.RLock()
 # In-memory fast cache for calculated technical indicators
 _TECH_CACHE: Dict[str, Dict[str, Any]] = {}
 _TECH_CACHE_LOCK = threading.RLock()
+_TECH_CACHE_ALL_LOADED = False
+_TECH_CACHE_DB_PATH: Optional[str] = None
 _LAST_SYNC_DATE: Optional[str] = None
+
+
+def _clean_symbol(symbol: str) -> str:
+    """Normalizes a symbol to clean uppercase NSE ticker without exchange/series suffixes."""
+    return (
+        str(symbol or "")
+        .replace(".NS", "")
+        .replace(".BO", "")
+        .replace("-SM", "")
+        .replace("-ST", "")
+        .strip()
+        .upper()
+    )
+
+
+def _safe_finite_float(val: Any, fallback: Optional[float] = None) -> Optional[float]:
+    """Converts a value to float if finite and non-NaN; otherwise returns fallback."""
+    if val is None:
+        return fallback
+    try:
+        num = float(val)
+        return num if math.isfinite(num) else fallback
+    except (TypeError, ValueError):
+        return fallback
 
 
 def get_db_connection() -> sqlite3.Connection:
@@ -137,6 +165,14 @@ def get_db_connection() -> sqlite3.Connection:
 
 def init_db():
     """Initializes tables for daily OHLCV bars, sync metadata, and precomputed technicals."""
+    global _TECH_CACHE_ALL_LOADED, _TECH_CACHE_DB_PATH, _LAST_SYNC_DATE
+    curr_db = str(get_db_path())
+    with _TECH_CACHE_LOCK:
+        if _TECH_CACHE_DB_PATH != curr_db:
+            _TECH_CACHE.clear()
+            _TECH_CACHE_ALL_LOADED = False
+            _TECH_CACHE_DB_PATH = curr_db
+            _LAST_SYNC_DATE = None
     with _DB_LOCK, get_db_connection() as conn:
         cursor = conn.cursor()
         cursor.execute("""
@@ -389,6 +425,8 @@ def compute_symbol_technicals_from_bars(symbol: str, live_cmp: Optional[float] =
     hist_vols = volumes.tail(20)
     avg_vol_20d = float(hist_vols.mean()) if len(hist_vols) > 0 and hist_vols.mean() > 0 else 1.0
     vol_multiplier = round(vol_val / max(1.0, avg_vol_20d), 2)
+    hist_turnover = (closes.tail(20) * volumes.tail(20)).dropna()
+    avg_turnover_20d_cr = round(float(hist_turnover.mean() / 1e7), 2) if len(hist_turnover) > 0 else 0.0
 
     # 4. Multi-Timeframe Returns
     prev_close = float(closes.iloc[-2]) if len(closes) >= 2 else cmp_val
@@ -448,6 +486,7 @@ def compute_symbol_technicals_from_bars(symbol: str, live_cmp: Optional[float] =
         "ema_40w": ema_40w,
         "ema_52w": ema_52w,
         "vol_multiplier": vol_multiplier,
+        "avg_turnover_20d_cr": avg_turnover_20d_cr,
         "rsi_14": rsi_14,
         "return_1y": return_1y,
         "updated_at": datetime.now(IST).isoformat()
@@ -488,8 +527,12 @@ def get_symbol_technicals(symbol: str, live_cmp: Optional[float] = None, live_vo
 
 def get_all_universe_technicals() -> Dict[str, Dict[str, Any]]:
     """Returns all precomputed technical indicator records across the tracked universe."""
+    global _TECH_CACHE_ALL_LOADED, _TECH_CACHE_DB_PATH
+    curr_db = str(get_db_path())
     with _TECH_CACHE_LOCK:
-        if len(_TECH_CACHE) >= 400:
+        if _TECH_CACHE_DB_PATH != curr_db:
+            init_db()
+        if _TECH_CACHE_ALL_LOADED and _TECH_CACHE_DB_PATH == curr_db and _TECH_CACHE:
             return dict(_TECH_CACHE)
 
     out = {}
@@ -504,8 +547,12 @@ def get_all_universe_technicals() -> Dict[str, Dict[str, Any]]:
             out[d["symbol"]] = d
 
     with _TECH_CACHE_LOCK:
+        if _TECH_CACHE_DB_PATH != curr_db:
+            _TECH_CACHE.clear()
+            _TECH_CACHE_DB_PATH = curr_db
         _TECH_CACHE.update(out)
-    return out
+        _TECH_CACHE_ALL_LOADED = True
+        return dict(_TECH_CACHE)
 
 
 def upsert_daily_bars(bars_data: List[Dict[str, Any]]):
@@ -527,43 +574,110 @@ def upsert_daily_bars(bars_data: List[Dict[str, Any]]):
         conn.commit()
 
 
+_TECH_CACHE_UPSERT_SQL = """
+    INSERT INTO technical_cache (
+        symbol, last_bar_date, cmp, prev_close, day_pct, week_pct, month_pct,
+        high52, low52, ema_20, ema_50, ema_200, ema_4w, ema_10w, ema_20w, ema_30w, ema_40w, ema_52w,
+        vol_multiplier, rsi_14, return_1y, updated_at
+    ) VALUES (
+        :symbol, :last_bar_date, :cmp, :prev_close, :day_pct, :week_pct, :month_pct,
+        :high52, :low52, :ema_20, :ema_50, :ema_200, :ema_4w, :ema_10w, :ema_20w, :ema_30w, :ema_40w, :ema_52w,
+        :vol_multiplier, :rsi_14, :return_1y, :updated_at
+    ) ON CONFLICT(symbol) DO UPDATE SET
+        last_bar_date = excluded.last_bar_date,
+        cmp = excluded.cmp,
+        prev_close = excluded.prev_close,
+        day_pct = excluded.day_pct,
+        week_pct = excluded.week_pct,
+        month_pct = excluded.month_pct,
+        high52 = excluded.high52,
+        low52 = excluded.low52,
+        ema_20 = excluded.ema_20,
+        ema_50 = excluded.ema_50,
+        ema_200 = excluded.ema_200,
+        ema_4w = excluded.ema_4w,
+        ema_10w = excluded.ema_10w,
+        ema_20w = excluded.ema_20w,
+        ema_30w = excluded.ema_30w,
+        ema_40w = excluded.ema_40w,
+        ema_52w = excluded.ema_52w,
+        vol_multiplier = excluded.vol_multiplier,
+        rsi_14 = excluded.rsi_14,
+        return_1y = excluded.return_1y,
+        updated_at = excluded.updated_at
+"""
+
+
+def save_technical_cache_records(tech_records: List[Dict[str, Any]]):
+    """Batch upserts technical indicator records into technical_cache table."""
+    if not tech_records:
+        return
+    with _DB_LOCK, get_db_connection() as conn:
+        conn.executemany(_TECH_CACHE_UPSERT_SQL, tech_records)
+        conn.commit()
+
+
 def save_technical_cache_record(tech: Dict[str, Any]):
     """Upserts a single technical indicator record into technical_cache table."""
-    with _DB_LOCK, get_db_connection() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
-            INSERT INTO technical_cache (
-                symbol, last_bar_date, cmp, prev_close, day_pct, week_pct, month_pct,
-                high52, low52, ema_20, ema_50, ema_200, ema_4w, ema_10w, ema_20w, ema_30w, ema_40w, ema_52w,
-                vol_multiplier, rsi_14, return_1y, updated_at
-            ) VALUES (
-                :symbol, :last_bar_date, :cmp, :prev_close, :day_pct, :week_pct, :month_pct,
-                :high52, :low52, :ema_20, :ema_50, :ema_200, :ema_4w, :ema_10w, :ema_20w, :ema_30w, :ema_40w, :ema_52w,
-                :vol_multiplier, :rsi_14, :return_1y, :updated_at
-            ) ON CONFLICT(symbol) DO UPDATE SET
-                last_bar_date = excluded.last_bar_date,
-                cmp = excluded.cmp,
-                prev_close = excluded.prev_close,
-                day_pct = excluded.day_pct,
-                week_pct = excluded.week_pct,
-                month_pct = excluded.month_pct,
-                high52 = excluded.high52,
-                low52 = excluded.low52,
-                ema_20 = excluded.ema_20,
-                ema_50 = excluded.ema_50,
-                ema_200 = excluded.ema_200,
-                ema_4w = excluded.ema_4w,
-                ema_10w = excluded.ema_10w,
-                ema_20w = excluded.ema_20w,
-                ema_30w = excluded.ema_30w,
-                ema_40w = excluded.ema_40w,
-                ema_52w = excluded.ema_52w,
-                vol_multiplier = excluded.vol_multiplier,
-                rsi_14 = excluded.rsi_14,
-                return_1y = excluded.return_1y,
-                updated_at = excluded.updated_at
-        """, tech)
-        conn.commit()
+    if tech:
+        save_technical_cache_records([tech])
+
+
+def _sync_technical_snapshots(tech_records: List[Dict[str, Any]]):
+    """Batch upserts computed technical indicators into terminal.db technical_snapshot."""
+    if not tech_records:
+        return
+    try:
+        import db
+        rows = []
+        now_iso = datetime.now(IST).isoformat()
+        for t in tech_records:
+            cmp_val = t.get("cmp")
+            e20 = t.get("ema_20")
+            e50 = t.get("ema_50")
+            e40w = t.get("ema_40w")
+            rows.append((
+                t["symbol"],
+                t.get("last_bar_date") or now_iso[:10],
+                cmp_val,
+                t.get("day_pct"),
+                e20,
+                e50,
+                e40w,
+                1 if (cmp_val is not None and e20 is not None and cmp_val >= e20) else 0,
+                1 if (cmp_val is not None and e50 is not None and cmp_val >= e50) else 0,
+                1 if (cmp_val is not None and e40w is not None and cmp_val >= e40w) else 0,
+                t.get("rsi_14"),
+                t.get("avg_turnover_20d_cr") if t.get("avg_turnover_20d_cr") is not None else 0.0,
+                t.get("updated_at") or now_iso,
+            ))
+        with db.get_db_connection() as tconn:
+            tconn.executemany("""
+                INSERT INTO technical_snapshot (
+                    symbol, as_of_date, close, day_pct, ema_20d, ema_50d, ema_40w,
+                    above_20d_ema, above_50d_ema, above_40w_ema, rsi_14,
+                    avg_turnover_20d_cr, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(symbol) DO UPDATE SET
+                    as_of_date = excluded.as_of_date,
+                    close = excluded.close,
+                    day_pct = excluded.day_pct,
+                    ema_20d = excluded.ema_20d,
+                    ema_50d = excluded.ema_50d,
+                    ema_40w = excluded.ema_40w,
+                    above_20d_ema = excluded.above_20d_ema,
+                    above_50d_ema = excluded.above_50d_ema,
+                    above_40w_ema = excluded.above_40w_ema,
+                    rsi_14 = excluded.rsi_14,
+                    avg_turnover_20d_cr = CASE
+                        WHEN excluded.avg_turnover_20d_cr > 0 THEN excluded.avg_turnover_20d_cr
+                        ELSE technical_snapshot.avg_turnover_20d_cr
+                    END,
+                    updated_at = excluded.updated_at
+            """, rows)
+            tconn.commit()
+    except Exception as e:
+        logger.debug(f"Syncing technical_snapshot warning: {e}")
 
 
 def populate_db_from_atlas_and_index_caches():
@@ -673,11 +787,122 @@ def populate_db_from_atlas_and_index_caches():
 populate_db_from_atlas_and_index_caches()
 
 
-def _persist_fresh_atlas_snapshot():
-    """Persists fresh calculated technicals from _TECH_CACHE to atlas_quotes_cache.json."""
+def get_universe_metadata_map() -> Dict[str, Dict[str, Any]]:
+    """
+    Loads unified per-symbol metadata (name, sector, industry, market_cap_cr, pe, pb, roe)
+    from terminal.db (symbols + fundamentals), nse_master.json, constituents_valuation.json,
+    ind_nifty500list.csv, and atlas_service industry inference.
+    """
     import json
     import csv
-    from app_paths import get_bundle_path
+
+    val_p = get_bundle_path("constituents_valuation.json")
+    val_map: Dict[str, Any] = {}
+    if val_p.exists():
+        try:
+            with open(val_p, "r", encoding="utf-8") as f:
+                raw_val = json.load(f)
+                if isinstance(raw_val, dict):
+                    for k, v in raw_val.items():
+                        ck = _clean_symbol(k)
+                        if ck and isinstance(v, dict):
+                            val_map[ck] = v
+        except Exception:
+            pass
+
+    csv_p = get_bundle_path("ind_nifty500list.csv")
+    csv_map: Dict[str, Dict[str, Any]] = {}
+    if csv_p.exists():
+        try:
+            with open(csv_p, "r", encoding="utf-8") as f:
+                for row in csv.DictReader(f):
+                    s_code = _clean_symbol(row.get("Symbol", ""))
+                    if s_code:
+                        csv_map[s_code] = row
+        except Exception:
+            pass
+
+    master_map: Dict[str, Dict[str, Any]] = {}
+    master_p = Path(get_bundle_path("nse_master.json"))
+    if not master_p.exists():
+        master_p = Path(get_data_path("nse_master.json"))
+    if master_p.exists():
+        try:
+            with open(master_p, "r", encoding="utf-8") as f:
+                m_list = json.load(f)
+            if isinstance(m_list, list):
+                for item in m_list:
+                    if isinstance(item, dict):
+                        c_sym = _clean_symbol(item.get("ticker") or item.get("symbol") or "")
+                        if c_sym:
+                            master_map[c_sym] = item
+        except Exception:
+            pass
+
+    db_meta_map: Dict[str, Dict[str, Any]] = {}
+    try:
+        import db
+        with db.get_db_connection() as conn:
+            for r in conn.execute("SELECT symbol, company_name, sector, industry FROM symbols WHERE is_active = 1").fetchall():
+                c_sym = _clean_symbol(r["symbol"])
+                if not c_sym:
+                    continue
+                entry = db_meta_map.setdefault(c_sym, {})
+                if r["company_name"] and not entry.get("name"):
+                    entry["name"] = r["company_name"]
+                if r["sector"] and not entry.get("sector"):
+                    entry["sector"] = r["sector"]
+                if r["industry"] and not entry.get("industry"):
+                    entry["industry"] = r["industry"]
+            for r in conn.execute("SELECT symbol, market_cap_cr, pe, pb, roe FROM fundamentals").fetchall():
+                c_sym = _clean_symbol(r["symbol"])
+                if not c_sym:
+                    continue
+                entry = db_meta_map.setdefault(c_sym, {})
+                if r["market_cap_cr"] is not None:
+                    entry["mcap_cr"] = float(r["market_cap_cr"])
+                if r["pe"] is not None:
+                    entry["pe"] = float(r["pe"])
+                if r["pb"] is not None:
+                    entry["pb"] = float(r["pb"])
+                if r["roe"] is not None:
+                    entry["roe"] = float(r["roe"])
+    except Exception:
+        pass
+
+    ind_map: Dict[str, str] = {}
+    try:
+        import atlas_service
+        ind_map = atlas_service.get_industry_mapping()
+    except Exception:
+        pass
+
+    all_keys = set(val_map) | set(csv_map) | set(master_map) | set(db_meta_map) | set(ind_map)
+    meta_out: Dict[str, Dict[str, Any]] = {}
+    for clean in all_keys:
+        if not clean or clean.startswith("^"):
+            continue
+        v = val_map.get(clean) or {}
+        c = csv_map.get(clean) or {}
+        m = master_map.get(clean) or {}
+        dbm = db_meta_map.get(clean) or {}
+        sec = dbm.get("sector") or v.get("sector") or c.get("Industry") or ind_map.get(clean) or "General"
+        ind = dbm.get("industry") or c.get("Industry") or sec
+        meta_out[clean] = {
+            "name": dbm.get("name") or m.get("name") or c.get("Company Name") or clean,
+            "sector": sec,
+            "industry": ind,
+            "mcap_cr": float(dbm.get("mcap_cr") or v.get("mcap_cr") or 0.0),
+            "pe": dbm.get("pe") if dbm.get("pe") is not None else v.get("pe"),
+            "pb": dbm.get("pb") if dbm.get("pb") is not None else v.get("pb"),
+            "roe": dbm.get("roe") if dbm.get("roe") is not None else v.get("roe"),
+        }
+    return meta_out
+
+
+def _persist_fresh_atlas_snapshot():
+    """Persists fresh calculated technicals across the tracked universe to atlas_quotes_cache.json."""
+    import json
     atlas_path = Path(get_data_path("atlas_quotes_cache.json"))
     quotes = {}
     if atlas_path.exists():
@@ -687,86 +912,88 @@ def _persist_fresh_atlas_snapshot():
         except Exception:
             quotes = {}
 
-    # Load valuations and Nifty 500 metadata for enrichment
-    val_p = get_bundle_path("constituents_valuation.json")
-    val_map = {}
-    if val_p.exists():
-        try:
-            with open(val_p, "r", encoding="utf-8") as f:
-                val_map = json.load(f)
-        except Exception:
-            pass
-
-    csv_p = get_bundle_path("ind_nifty500list.csv")
-    csv_map = {}
-    if csv_p.exists():
-        try:
-            with open(csv_p, "r", encoding="utf-8") as f:
-                reader = csv.DictReader(f)
-                for row in reader:
-                    s_code = row.get("Symbol", "").strip()
-                    if s_code:
-                        csv_map[s_code] = row
-        except Exception:
-            pass
-
-    with _TECH_CACHE_LOCK:
-        if not _TECH_CACHE:
-            get_all_universe_technicals()
-        tech_copy = dict(_TECH_CACHE)
+    meta_map = get_universe_metadata_map()
+    tech_copy = get_all_universe_technicals()
 
     updated = False
     for sym, tc in tech_copy.items():
-        clean = sym.replace(".NS", "").replace(".BO", "").strip().upper()
-        if sym not in quotes and clean not in quotes:
-            v = val_map.get(f"{clean}.NS") or val_map.get(clean) or {}
-            c = csv_map.get(clean) or {}
-            quotes[sym] = {
+        clean = _clean_symbol(sym)
+        if not clean or clean.startswith("^"):
+            continue
+        meta = meta_map.get(clean) or {}
+        resolved_name = meta.get("name") or clean
+        resolved_sector = meta.get("sector") or "General"
+        resolved_industry = meta.get("industry") or resolved_sector
+        resolved_mcap = float(meta.get("mcap_cr") or 0.0)
+        resolved_pe = meta.get("pe")
+        resolved_pb = meta.get("pb")
+        resolved_roe = meta.get("roe")
+
+        q = quotes.get(sym) or quotes.get(clean) or quotes.get(f"{clean}.NS")
+        if not q:
+            q = {
                 "symbol": f"{clean}.NS",
                 "raw_symbol": f"{clean}.NS",
                 "cleanSymbol": clean,
-                "name": c.get("Company Name") or clean,
-                "sector": v.get("sector") or c.get("Industry") or "General",
-                "industry": c.get("Industry") or v.get("sector") or "General",
-                "mcap_cr": float(v.get("mcap_cr") or 0.0),
-                "pe": v.get("pe"),
-                "pb": v.get("pb"),
-                "roe": v.get("roe")
+                "name": resolved_name,
+                "sector": resolved_sector,
+                "industry": resolved_industry,
+                "mcap_cr": resolved_mcap,
+                "pe": resolved_pe,
+                "pb": resolved_pb,
+                "roe": resolved_roe,
             }
+            quotes[clean] = q
+        else:
+            if not q.get("name") or q.get("name") == clean:
+                q["name"] = resolved_name
+            if not q.get("sector") or q.get("sector") in ("General", "Equities", "Diversified"):
+                if resolved_sector not in ("General", "Equities", "Diversified"):
+                    q["sector"] = resolved_sector
+            if not q.get("industry") or q.get("industry") in ("General", "Equities", "Diversified"):
+                q["industry"] = resolved_industry
+            if (not q.get("mcap_cr") or float(q.get("mcap_cr") or 0.0) <= 0.0) and resolved_mcap > 0:
+                q["mcap_cr"] = resolved_mcap
+            if q.get("pe") is None and resolved_pe is not None:
+                q["pe"] = resolved_pe
+            if q.get("pb") is None and resolved_pb is not None:
+                q["pb"] = resolved_pb
+            if q.get("roe") is None and resolved_roe is not None:
+                q["roe"] = resolved_roe
 
-        q = quotes.get(sym) or quotes.get(clean)
-        if q:
-            if tc.get("cmp"):
-                q["cmp"] = tc["cmp"]
-            if tc.get("prev_close"):
-                q["prev_close"] = tc["prev_close"]
-            if tc.get("day_pct") is not None:
-                q["day_pct"] = tc["day_pct"]
-            if tc.get("week_pct") is not None:
-                q["week_pct"] = tc["week_pct"]
-            if tc.get("month_pct") is not None:
-                q["month_pct"] = tc["month_pct"]
-            if tc.get("ema_20"):
-                q["ema_20"] = tc["ema_20"]
-                q["dma_20"] = tc["ema_20"]
-            if tc.get("ema_50"):
-                q["ema_50"] = tc["ema_50"]
-                q["dma_50"] = tc["ema_50"]
-            if tc.get("ema_200"):
-                q["ema_200"] = tc["ema_200"]
-                q["dma_200"] = tc["ema_200"]
-            if tc.get("ema_40w"):
-                q["ema_40w"] = tc["ema_40w"]
-            if tc.get("high52"):
-                q["high52"] = tc["high52"]
-            if tc.get("low52"):
-                q["low52"] = tc["low52"]
-            if tc.get("vol_multiplier") is not None:
-                q["vol_multiplier"] = tc["vol_multiplier"]
-            if tc.get("rsi_14") is not None:
-                q["rsi_14"] = tc["rsi_14"]
-            q["quote_date"] = tc.get("last_bar_date") or get_latest_expected_trading_date()
-            updated = True
+        if tc.get("cmp"):
+            q["cmp"] = tc["cmp"]
+        if tc.get("prev_close"):
+            q["prev_close"] = tc["prev_close"]
+        if tc.get("day_pct") is not None:
+            q["day_pct"] = tc["day_pct"]
+        if tc.get("week_pct") is not None:
+            q["week_pct"] = tc["week_pct"]
+        if tc.get("month_pct") is not None:
+            q["month_pct"] = tc["month_pct"]
+        if tc.get("ema_20"):
+            q["ema_20"] = tc["ema_20"]
+            q["dma_20"] = tc["ema_20"]
+        if tc.get("ema_50"):
+            q["ema_50"] = tc["ema_50"]
+            q["dma_50"] = tc["ema_50"]
+        if tc.get("ema_200"):
+            q["ema_200"] = tc["ema_200"]
+            q["dma_200"] = tc["ema_200"]
+        if tc.get("ema_40w"):
+            q["ema_40w"] = tc["ema_40w"]
+        if tc.get("high52"):
+            q["high52"] = tc["high52"]
+        if tc.get("low52"):
+            q["low52"] = tc["low52"]
+        if tc.get("vol_multiplier") is not None:
+            q["vol_multiplier"] = tc["vol_multiplier"]
+        if tc.get("rsi_14") is not None:
+            q["rsi_14"] = tc["rsi_14"]
+        if tc.get("return_1y") is not None:
+            q["return_1y"] = tc["return_1y"]
+        q["quote_date"] = tc.get("last_bar_date") or get_latest_expected_trading_date()
+        updated = True
 
     if updated:
         try:
@@ -828,25 +1055,64 @@ def reconcile_market_data_if_needed(force: bool = False):
     except Exception as e:
         logger.debug(f"Benchmark/sector sync during reconciliation: {e}")
 
-    # Load tracked universe tickers (NIFTY 500 + active watchlists/portfolios)
+    # Load all active MAINBOARD NSE symbols from terminal.db (ALL_NSE_EQ),
+    # falling back to nse_master.json and ind_nifty500list.csv if DB is empty.
     tracked_symbols = set()
-    nifty500_path = Path(get_bundle_path("ind_nifty500list.csv"))
-    if not nifty500_path.exists():
-        nifty500_path = Path(get_data_path("ind_nifty500list.csv"))
-    if nifty500_path.exists():
-        try:
-            df_500 = pd.read_csv(nifty500_path)
-            for s in df_500["Symbol"].dropna():
-                tracked_symbols.add(s.strip().upper())
-        except Exception as e:
-            logger.warning(f"Could not read ind_nifty500list.csv: {e}")
+    try:
+        import db
+        with db.get_db_connection() as tconn:
+            for s in db.get_universe_symbols(tconn, "ALL_NSE_EQ"):
+                clean = _clean_symbol(s)
+                if clean and not clean.startswith("^"):
+                    tracked_symbols.add(clean)
+    except Exception as e:
+        logger.warning(f"Could not read ALL_NSE_EQ symbols from terminal.db: {e}")
 
-    # Fallback to current atlas cache symbols
+    if not tracked_symbols:
+        import json
+        master_path = Path(get_bundle_path("nse_master.json"))
+        if not master_path.exists():
+            master_path = Path(get_data_path("nse_master.json"))
+        if master_path.exists():
+            try:
+                with open(master_path, "r", encoding="utf-8") as f:
+                    master_data = json.load(f)
+                if isinstance(master_data, list):
+                    for item in master_data:
+                        if not isinstance(item, dict):
+                            continue
+                        series = str(item.get("series") or "EQ").strip().upper()
+                        raw_sym = str(item.get("ticker") or item.get("symbol") or "").strip().upper()
+                        if series in ("SM", "ST") or "-SM" in raw_sym or "-ST" in raw_sym:
+                            continue
+                        clean = _clean_symbol(raw_sym)
+                        if clean and not clean.startswith("^"):
+                            tracked_symbols.add(clean)
+            except Exception as e:
+                logger.warning(f"Could not read nse_master.json: {e}")
+
+    if not tracked_symbols:
+        nifty500_path = Path(get_bundle_path("ind_nifty500list.csv"))
+        if not nifty500_path.exists():
+            nifty500_path = Path(get_data_path("ind_nifty500list.csv"))
+        if nifty500_path.exists():
+            try:
+                df_500 = pd.read_csv(nifty500_path)
+                for s in df_500["Symbol"].dropna():
+                    clean = _clean_symbol(s)
+                    if clean and not clean.startswith("^"):
+                        tracked_symbols.add(clean)
+            except Exception as e:
+                logger.warning(f"Could not read ind_nifty500list.csv: {e}")
+
+    # Merge any existing cached symbols (excluding indices)
     with _TECH_CACHE_LOCK:
         for s in _TECH_CACHE.keys():
-            tracked_symbols.add(s)
+            clean = _clean_symbol(s)
+            if clean and not clean.startswith("^"):
+                tracked_symbols.add(clean)
 
-    symbols_list = sorted(list(tracked_symbols))[:500]  # Focus primary chunk on top 500
+    symbols_list = sorted(tracked_symbols)
     if not symbols_list:
         set_last_synced_trading_date(expected_date)
         return
@@ -869,7 +1135,7 @@ def reconcile_market_data_if_needed(force: bool = False):
         (incremental_5d, "5d")
     ]
 
-    chunk_size = 50
+    chunk_size = 200
     success_chunks = 0
     failed_chunks = 0
 
@@ -881,7 +1147,7 @@ def reconcile_market_data_if_needed(force: bool = False):
             yf_tickers = [f"{s}.NS" for s in chunk]
             batch_str = " ".join(yf_tickers)
             try:
-                df = yf.download(batch_str, period=period_val, interval="1d", progress=False, auto_adjust=True, timeout=15)
+                df = yf.download(batch_str, period=period_val, interval="1d", progress=False, auto_adjust=True, timeout=30)
                 if df is None or df.empty:
                     failed_chunks += 1
                     continue
@@ -902,20 +1168,23 @@ def reconcile_market_data_if_needed(force: bool = False):
                         s_close = close_df.dropna()
 
                     if s_close is not None and len(s_close) > 0:
-                        for dt_val, c_val in s_close.items():
+                        for dt_val, c_raw in s_close.items():
+                            c_val = _safe_finite_float(c_raw)
+                            if c_val is None or c_val <= 0:
+                                continue
                             b_date = dt_val.strftime("%Y-%m-%d")
                             v_val = 0.0
                             if vol_df is not None and isinstance(vol_df, pd.DataFrame) and raw_sym in vol_df.columns:
-                                v_val = float(vol_df[raw_sym].get(dt_val, 0) or 0)
-                            h_val = float(c_val)
+                                v_val = _safe_finite_float(vol_df[raw_sym].get(dt_val, 0.0), 0.0) or 0.0
+                            h_val = c_val
                             if high_df is not None and isinstance(high_df, pd.DataFrame) and raw_sym in high_df.columns:
-                                h_val = float(high_df[raw_sym].get(dt_val, c_val) or c_val)
-                            l_val = float(c_val)
+                                h_val = _safe_finite_float(high_df[raw_sym].get(dt_val, c_val), c_val) or c_val
+                            l_val = c_val
                             if low_df is not None and isinstance(low_df, pd.DataFrame) and raw_sym in low_df.columns:
-                                l_val = float(low_df[raw_sym].get(dt_val, c_val) or c_val)
-                            o_val = float(c_val)
+                                l_val = _safe_finite_float(low_df[raw_sym].get(dt_val, c_val), c_val) or c_val
+                            o_val = c_val
                             if open_df is not None and isinstance(open_df, pd.DataFrame) and raw_sym in open_df.columns:
-                                o_val = float(open_df[raw_sym].get(dt_val, c_val) or c_val)
+                                o_val = _safe_finite_float(open_df[raw_sym].get(dt_val, c_val), c_val) or c_val
 
                             bars_batch.append({
                                 "symbol": s,
@@ -923,18 +1192,22 @@ def reconcile_market_data_if_needed(force: bool = False):
                                 "open": round(o_val, 2),
                                 "high": round(h_val, 2),
                                 "low": round(l_val, 2),
-                                "close": round(float(c_val), 2),
+                                "close": round(c_val, 2),
                                 "volume": round(v_val, 0)
                             })
 
                 if bars_batch:
                     upsert_daily_bars(bars_batch)
 
-                # Recompute technical indicators for this chunk
+                # Recompute technical indicators for this chunk and persist in batch
+                tech_batch = []
                 for s in chunk:
                     tech = compute_symbol_technicals_from_bars(s)
                     if tech:
-                        save_technical_cache_record(tech)
+                        tech_batch.append(tech)
+                if tech_batch:
+                    save_technical_cache_records(tech_batch)
+                    _sync_technical_snapshots(tech_batch)
 
                 success_chunks += 1
 
@@ -1037,31 +1310,52 @@ def fetch_ticker_fundamentals(symbols: List[str]) -> Dict[str, Dict[str, Any]]:
     if not symbols:
         return results
 
-    clean_symbols = [s.replace(".NS", "").replace(".BO", "").strip().upper() for s in symbols if s]
-    chunk_size = 25
+    clean_symbols = list(dict.fromkeys(
+        _clean_symbol(s) for s in symbols if s and _clean_symbol(s)
+    ))
+    chunk_size = 50
+
+    def _extract_one(sym_pair):
+        s, t = sym_pair
+        if not t:
+            return None
+        try:
+            fi = getattr(t, "fast_info", None)
+            if not fi:
+                return None
+            mcap = _safe_finite_float(getattr(fi, "market_cap", None))
+            if not mcap or mcap <= 0:
+                shares = _safe_finite_float(getattr(fi, "shares", None))
+                last_price = _safe_finite_float(getattr(fi, "last_price", None))
+                if shares and last_price and shares > 0 and last_price > 0:
+                    mcap = shares * last_price
+            mcap_cr = round(mcap / 1e7, 2) if mcap and mcap > 0 else None
+            pe = _safe_finite_float(getattr(fi, "trailing_pe", None) or getattr(fi, "pe_ratio", None))
+            pb = _safe_finite_float(getattr(fi, "price_to_book", None))
+            if mcap_cr is None and pe is None and pb is None:
+                return None
+            return s, {
+                "market_cap_cr": mcap_cr,
+                "pe": round(pe, 2) if pe and pe > 0 else None,
+                "pb": round(pb, 2) if pb and pb > 0 else None,
+            }
+        except Exception:
+            return None
 
     for i in range(0, len(clean_symbols), chunk_size):
         chunk = clean_symbols[i:i + chunk_size]
         tickers_str = " ".join([f"{s}.NS" for s in chunk])
         try:
             tickers = yf.Tickers(tickers_str)
-            for s in chunk:
-                t = tickers.tickers.get(f"{s}.NS")
-                if not t:
-                    continue
-                fi = getattr(t, "fast_info", None)
-                if fi:
-                    mcap = getattr(fi, "market_cap", None)
-                    mcap_cr = round(mcap / 1e7, 2) if mcap else None
-                    pe = getattr(fi, "trailing_pe", None) or getattr(fi, "pe_ratio", None)
-                    pb = getattr(fi, "price_to_book", None)
-                    results[s] = {
-                        "market_cap_cr": mcap_cr,
-                        "pe": round(float(pe), 2) if pe else None,
-                        "pb": round(float(pb), 2) if pb else None
-                    }
+            pairs = [(s, tickers.tickers.get(f"{s}.NS")) for s in chunk]
+            with ThreadPoolExecutor(max_workers=min(8, max(1, len(pairs)))) as pool:
+                for res in pool.map(_extract_one, pairs):
+                    if res:
+                        s, vals = res
+                        results[s] = vals
         except Exception as e:
             logger.debug(f"fetch_ticker_fundamentals chunk error: {e}")
-        time.sleep(1.0)
+        if i + chunk_size < len(clean_symbols):
+            time.sleep(0.2)
 
     return results
