@@ -41,8 +41,8 @@ jobs:
           APP_MACOS_DIR="dist/Indian Stock Terminal.app/Contents/MacOS"
           test -x "$APP_MACOS_DIR/IndianStockTerminal"
           test -x "$APP_MACOS_DIR/IndianStockTerminal-mcp"
-          lipo -info "$APP_MACOS_DIR/IndianStockTerminal" | grep -q "arm64"
-          lipo -info "$APP_MACOS_DIR/IndianStockTerminal-mcp" | grep -q "arm64"
+          test "$(lipo -archs "$APP_MACOS_DIR/IndianStockTerminal")" = "arm64"
+          test "$(lipo -archs "$APP_MACOS_DIR/IndianStockTerminal-mcp")" = "arm64"
 
       - name: Package .dmg via hdiutil
         run: |

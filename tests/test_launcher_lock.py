@@ -187,3 +187,23 @@ def test_win32_is_pid_alive_uses_typed_windll_and_get_last_error(monkeypatch):
     fake_k32.mode = "missing"
     last_error["val"] = 87
     assert run._is_pid_alive(4242) is False
+
+
+def test_ensure_std_streams_redirects_none_streams(monkeypatch):
+    import sys
+    import run
+
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.setattr(sys, "stderr", None)
+
+    try:
+        run._ensure_std_streams()
+        assert sys.stdout is not None
+        assert sys.stderr is not None
+        assert sys.stdout.isatty() is False
+        assert sys.stderr.isatty() is False
+    finally:
+        if sys.stdout is not None:
+            sys.stdout.close()
+        if sys.stderr is not None:
+            sys.stderr.close()

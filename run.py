@@ -203,9 +203,21 @@ def _parse_cli_args(argv: list[str]) -> tuple[Optional[int], bool]:
     return port, open_browser
 
 
+def _ensure_std_streams() -> None:
+    """Redirect None stdio streams to os.devnull for windowed (no-console) builds."""
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
+
+
+_ensure_std_streams()
+
+
 def launch() -> None:
     """Entry point for browser-first server startup and single-instance locking."""
     global _SERVER_INSTANCE, _ACTIVE_LOCK_PATH
+    _ensure_std_streams()
 
     port, open_browser = _parse_cli_args(sys.argv[1:])
     if port is None:

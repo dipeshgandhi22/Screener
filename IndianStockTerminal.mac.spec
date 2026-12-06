@@ -240,8 +240,8 @@ app = BUNDLE(
     info_plist={
         'CFBundleShortVersionString': APP_VERSION,
         'CFBundleVersion': APP_VERSION,
-        'NSHighResolutionCapable': 'True',
-        'LSBackgroundOnly': 'False',
-        'LSUIElement': 'False',
+        'NSHighResolutionCapable': True,
+        'LSBackgroundOnly': False,
+        'LSUIElement': False,
     },
 )
