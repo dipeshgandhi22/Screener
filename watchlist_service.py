@@ -300,6 +300,7 @@ def save_watchlists(watchlists: List[Dict[str, Any]]) -> None:
         now_iso = datetime.now().isoformat()
         with db.get_db_connection() as conn:
             cursor = conn.cursor()
+            kept_ids: List[int] = []
             for wl in watchlists:
                 name = wl.get("name") or "Watchlist"
                 num_id = wl.get("numeric_id")
@@ -321,6 +322,8 @@ def save_watchlists(watchlists: List[Dict[str, Any]]) -> None:
                     wl["numeric_id"] = target_id
                     wl["id"] = f"wl-{target_id}"
 
+                kept_ids.append(target_id)
+
                 # Replace items
                 cursor.execute("DELETE FROM watchlist_items WHERE watchlist_id = ?", (target_id,))
                 for sym in wl.get("symbols", []):
@@ -330,7 +333,23 @@ def save_watchlists(watchlists: List[Dict[str, Any]]) -> None:
                             INSERT OR REPLACE INTO watchlist_items (watchlist_id, symbol, notes, added_at)
                             VALUES (?, ?, ?, ?)
                         """, (target_id, s_clean, wl.get("description"), now_iso))
+
+            if kept_ids:
+                placeholders = ", ".join("?" for _ in kept_ids)
+                cursor.execute(
+                    f"DELETE FROM watchlist_items WHERE watchlist_id NOT IN ({placeholders})",
+                    kept_ids,
+                )
+                cursor.execute(
+                    f"DELETE FROM watchlists WHERE id NOT IN ({placeholders})",
+                    kept_ids,
+                )
+            else:
+                cursor.execute("DELETE FROM watchlist_items")
+                cursor.execute("DELETE FROM watchlists")
+
             conn.commit()
+            _WATCHLISTS_COMPARISON_CACHE["time"] = 0
     except Exception as e:
         logger.error(f"Error saving watchlists into SQLite: {e}")
 
@@ -354,7 +373,12 @@ def get_all_watchlists_meta() -> List[Dict[str, Any]]:
 def create_watchlist(name: str, category: str = "Custom", description: str = "", symbols: Optional[List[str]] = None) -> Dict[str, Any]:
     """Creates a new watchlist."""
     lists = load_watchlists()
-    new_id = f"wl-{int(datetime.now().timestamp() * 1000)}"
+    existing_ids = {w.get("id") for w in lists}
+    existing_nums = {w.get("numeric_id") for w in lists if w.get("numeric_id") is not None}
+    candidate = int(datetime.now().timestamp() * 1000)
+    while candidate in existing_nums or f"wl-{candidate}" in existing_ids:
+        candidate += 1
+    new_id = f"wl-{candidate}"
     clean_syms = [_normalize_sym(s) for s in (symbols or []) if s.strip()]
     # remove duplicates while preserving order
     clean_syms = list(dict.fromkeys(clean_syms))

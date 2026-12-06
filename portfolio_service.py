@@ -426,6 +426,7 @@ def save_portfolios(portfolios: List[Dict[str, Any]]) -> None:
         now_iso = datetime.now().isoformat()
         with db.get_db_connection() as conn:
             cursor = conn.cursor()
+            kept_ids: List[int] = []
             for p in portfolios:
                 name = p.get("name") or "Portfolio"
                 num_id = p.get("numeric_id")
@@ -447,6 +448,8 @@ def save_portfolios(portfolios: List[Dict[str, Any]]) -> None:
                     p["numeric_id"] = target_id
                     p["id"] = f"port-{target_id}"
 
+                kept_ids.append(target_id)
+
                 # Replace holdings
                 cursor.execute("DELETE FROM portfolio_holdings WHERE portfolio_id = ?", (target_id,))
                 for h in p.get("holdings", []):
@@ -459,6 +462,21 @@ def save_portfolios(portfolios: List[Dict[str, Any]]) -> None:
                             INSERT INTO portfolio_holdings (portfolio_id, symbol, quantity, avg_price, added_at)
                             VALUES (?, ?, ?, ?, ?)
                         """, (target_id, sym, qty, avg_p, added))
+
+            if kept_ids:
+                placeholders = ", ".join("?" for _ in kept_ids)
+                cursor.execute(
+                    f"DELETE FROM portfolio_holdings WHERE portfolio_id NOT IN ({placeholders})",
+                    kept_ids,
+                )
+                cursor.execute(
+                    f"DELETE FROM portfolios WHERE id NOT IN ({placeholders})",
+                    kept_ids,
+                )
+            else:
+                cursor.execute("DELETE FROM portfolio_holdings")
+                cursor.execute("DELETE FROM portfolios")
+
             conn.commit()
             _PORTFOLIOS_COMPARISON_CACHE["time"] = 0
     except Exception as e:
@@ -485,7 +503,12 @@ def get_all_portfolios_meta() -> List[Dict[str, Any]]:
 def create_portfolio(name: str, category: str = "Portfolio", description: str = "", symbols: Optional[List[str]] = None) -> Dict[str, Any]:
     """Creates a new portfolio."""
     ports = load_portfolios()
-    new_id = f"port-{int(datetime.now().timestamp() * 1000)}"
+    existing_ids = {p.get("id") for p in ports}
+    existing_nums = {p.get("numeric_id") for p in ports if p.get("numeric_id") is not None}
+    candidate = int(datetime.now().timestamp() * 1000)
+    while candidate in existing_nums or f"port-{candidate}" in existing_ids:
+        candidate += 1
+    new_id = f"port-{candidate}"
     clean_syms = [_normalize_sym(s) for s in (symbols or []) if s.strip()]
     clean_syms = list(dict.fromkeys(clean_syms))
 

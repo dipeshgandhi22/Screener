@@ -1792,6 +1792,7 @@ function switchView(viewName, stockSymbol = null, isBack = false) {
     }
   });
 
+  document.getElementById('modularViewMount')?.classList.add('hidden');
   viewOverview?.classList.add('hidden');
   viewPortfolio?.classList.add('hidden');
   viewWatchlist?.classList.add('hidden');
@@ -4208,6 +4209,15 @@ async function handleSaveNewPortfolio() {
 }
 
 function openAddStockPortModal(preSelectedSym = null, preSelectedName = null) {
+  if (!state.portfolios || state.portfolios.length === 0) {
+    if (window.showToast) {
+      window.showToast('Create a portfolio first', 'warning');
+    } else {
+      alert('Create a portfolio first');
+    }
+    openNewPortfolioModal();
+    return;
+  }
   if (!addStockPortModal) return;
 
   if (modalPortSelect) {
@@ -4257,6 +4267,16 @@ modalPortClearSelectedStockBtn?.addEventListener('click', clearModalPortSelected
 async function handleConfirmAddStockPort() {
   if (!state.selectedModalPortStock) return;
   const targetPortId = modalPortSelect?.value;
+  if (!targetPortId) {
+    if (window.showToast) {
+      window.showToast('Create a portfolio first', 'warning');
+    } else {
+      alert('Create a portfolio first');
+    }
+    closeAddStockPortModal();
+    openNewPortfolioModal();
+    return;
+  }
   const sym = state.selectedModalPortStock.symbol;
   const qty = parseFloat(document.getElementById('modalPortStockQtyInput')?.value) || 10;
   const avgPrice = parseFloat(document.getElementById('modalPortStockAvgPriceInput')?.value) || 0;
@@ -15145,9 +15165,15 @@ function filterAndRenderResultsCards() {
   if (scope === 'watchlist') {
     const wlSyms = new Set();
     (state.watchlists || []).forEach(wl => {
-      (wl.symbols || []).forEach(s => wlSyms.add(s.replace('.NS', '').replace('.BO', '').toUpperCase()));
+      (wl.symbols || []).forEach(s => {
+        const sym = typeof s === 'string' ? s : s?.symbol;
+        if (sym) wlSyms.add(sym.replace('.NS', '').replace('.BO', '').toUpperCase().trim());
+      });
     });
-    baseList = baseList.filter(item => wlSyms.has((item.symbol || '').toUpperCase()));
+    baseList = baseList.filter(item => {
+      const itemSym = String(item.symbol || item.raw_symbol || '').replace('.NS', '').replace('.BO', '').toUpperCase().trim();
+      return wlSyms.has(itemSym);
+    });
   }
 
   // 2. Filter by search query
@@ -18177,12 +18203,70 @@ function renderResultsGrowthChart(resultsList) {
     if (state.results.scope === 'watchlist') {
       const wlSyms = new Set();
       (state.watchlists || []).forEach(wl => {
-        (wl.symbols || []).forEach(s => wlSyms.add(s.replace('.NS', '').replace('.BO', '').toUpperCase()));
+        (wl.symbols || []).forEach(s => {
+          const sym = typeof s === 'string' ? s : s?.symbol;
+          if (sym) wlSyms.add(sym.replace('.NS', '').replace('.BO', '').toUpperCase().trim());
+        });
       });
-      list = list.filter(item => wlSyms.has((item.symbol || '').toUpperCase()));
+      list = list.filter(item => {
+        const itemSym = String(item.symbol || item.raw_symbol || '').replace('.NS', '').replace('.BO', '').toUpperCase().trim();
+        return wlSyms.has(itemSym);
+      });
     }
   }
-  if (!list || list.length === 0) return;
+  if (!list || list.length === 0) {
+    if (state.results.scatterChartInstance) {
+      state.results.scatterChartInstance.destroy();
+      state.results.scatterChartInstance = null;
+    }
+    const scatterCanvas = document.getElementById('resultsScatterChart');
+    if (scatterCanvas) {
+      const existingScatter = Chart.getChart(scatterCanvas);
+      if (existingScatter) {
+        existingScatter.destroy();
+      }
+      const ctx = scatterCanvas.getContext('2d');
+      if (ctx) {
+        ctx.clearRect(0, 0, scatterCanvas.width, scatterCanvas.height);
+      }
+    }
+    if (state.results.scoreBarChartInstance) {
+      state.results.scoreBarChartInstance.destroy();
+      state.results.scoreBarChartInstance = null;
+    }
+    const scoreCanvas = document.getElementById('resultsScoreBarChart');
+    if (scoreCanvas) {
+      const existingScore = Chart.getChart(scoreCanvas);
+      if (existingScore) {
+        existingScore.destroy();
+      }
+      const sCtx = scoreCanvas.getContext('2d');
+      if (sCtx) {
+        sCtx.clearRect(0, 0, scoreCanvas.width, scoreCanvas.height);
+      }
+    }
+    state.results.scatterPoints = [];
+    state.results._lastGrowthFilteredList = [];
+    ['all', 'elite', 'high', 'neutral', 'weak'].forEach(t => {
+      const el = document.getElementById(`scoreTierCount-${t}`);
+      if (el) el.textContent = '0';
+    });
+    ['elite', 'high', 'neutral', 'weak'].forEach(t => {
+      const bar = document.getElementById(`scoreBarTier-${t}`);
+      if (bar) bar.style.width = '0%';
+    });
+    const matrixGrid = document.getElementById('growthMatrixCardsGrid');
+    const matrixCount = document.getElementById('growthMatrixStocksCountBadge');
+    if (matrixCount) matrixCount.textContent = '0 Stocks';
+    if (matrixGrid) {
+      matrixGrid.innerHTML = '';
+      renderGrowthMatrix2x2([]);
+      renderGrowthMatrixTable([]);
+      renderGrowthMatrixFactorMatrix([]);
+      updateGrowthMatrixCohortTelemetry([]);
+    }
+    return;
+  }
 
   const baseList = list;
 

@@ -71,10 +71,10 @@ export async function navigateTo(tabName) {
 
 function hideLegacyAppSections() {
   const sections = [
-    'overviewViewSection', 'stockDetailView', 'watchlistSection', 'portfolioSection',
-    'resultsSection', 'growthMatrixSection', 'peadSection', 'dealsSection', 'filingsSection',
-    'indicesSection', 'indexDetailSection', 'breadthSection', 'scannersSection', 'atlasSection',
-    'sectorEmaBreadthSection', 'rsiSection', 'compareSection'
+    'viewOverview', 'viewStock', 'viewWatchlist', 'viewPortfolio',
+    'viewResults', 'viewGrowthMatrix', 'viewPead', 'viewDeals', 'viewFilings',
+    'viewIndices', 'viewIndexDetail', 'viewBreadth', 'viewScanners', 'viewAtlasAnalytics',
+    'viewSectorEmaBreadth', 'viewRsi', 'viewCompare'
   ];
   sections.forEach(id => {
     const el = document.getElementById(id);
